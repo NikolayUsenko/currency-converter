@@ -1,3 +1,4 @@
+
 #include "mainwindow.h"
 
 #include <QAction>
@@ -7,6 +8,7 @@
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QToolBar>
+#include <QTimer>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -20,6 +22,18 @@ MainWindow::MainWindow(QWidget *parent)
     createToolBar();
     createStatusBar();
     createCentralWidget();
+
+    // Таймер для периодического обновления курсов
+    m_ratesTimer = new QTimer(this);
+    m_ratesTimer->setInterval(60000);
+
+    // Подключение сигнала timeout() к лямбда-слоту
+    connect(m_ratesTimer, &QTimer::timeout, this, [this]() {
+        onRefreshRates();
+    });
+
+    // Запуск таймера
+    m_ratesTimer->start();
 }
 
 void MainWindow::createActions()
@@ -65,13 +79,12 @@ void MainWindow::createToolBar()
 
 void MainWindow::createStatusBar()
 {
-    // Постоянная надпись справа, временные сообщения показываются слева
     auto *info = new QLabel(tr("Курсы: не загружены"), this);
     statusBar()->addPermanentWidget(info);
     statusBar()->showMessage(tr("Готово"), STATUS_TIMEOUT_MS);
 }
 
-// Заглушка: на КТ-1.4 здесь появится форма конвертации
+// Заглушка: однажды здесь появится форма конвертации
 void MainWindow::createCentralWidget()
 {
     auto *placeholder = new QLabel(tr("Здесь будет форма конвертации"), this);
@@ -84,7 +97,7 @@ void MainWindow::onNew()
     statusBar()->showMessage(tr("Новая конвертация"), STATUS_TIMEOUT_MS);
 }
 
-// Заглушка: загрузка курсов появится на этапе 5
+// Заглушка: однажды здесь появится загрузка курсов
 void MainWindow::onRefreshRates()
 {
     statusBar()->showMessage(tr("Загрузка курсов будет добавлена позже"),
