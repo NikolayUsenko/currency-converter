@@ -1,7 +1,9 @@
+
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
 #include <QMainWindow>
+#include <QTimer>
 
 class QAction;
 
@@ -40,6 +42,8 @@ private:
     QAction *m_quitAction = nullptr;
     QAction *m_refreshAction = nullptr;
     QAction *m_aboutAction = nullptr;
+
+    QTimer *m_ratesTimer = nullptr;
 };
 
 #endif // MAINWINDOW_H
