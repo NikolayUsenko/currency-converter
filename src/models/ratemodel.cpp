@@ -1,0 +1,112 @@
+#include "ratemodel.h"
+
+#include <QDebug>
+
+RateModel::RateModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+}
+
+int RateModel::rowCount(const QModelIndex &parent) const
+{
+    // У списковой модели нет вложенных уровней
+    return parent.isValid() ? 0 : m_rates.size();
+}
+
+QVariant RateModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_rates.size())
+        return {};
+
+    const Rate &r = m_rates.at(index.row());
+    switch (role) {
+    case Qt::DisplayRole:   // для QComboBox: только код валюты
+    case CodeRole:
+        return r.code;
+    case Qt::ToolTipRole:
+    case NameRole:
+        return r.name;
+    case Qt::EditRole:      // значение, которое правит делегат
+    case ValueRole:
+        return r.value;
+    case DateRole:
+        return r.date;
+    default:
+        return {};
+    }
+}
+
+bool RateModel::setData(const QModelIndex &index, const QVariant &value, int role)
+{
+    if (!index.isValid() || role != Qt::EditRole)
+        return false;
+
+    bool ok = false;
+    const double newValue = value.toDouble(&ok);
+    if (!ok || newValue <= 0.0)   // курс должен быть положительным числом
+        return false;
+
+    m_rates[index.row()].value = newValue;
+    emit dataChanged(index, index, {Qt::EditRole, ValueRole});
+    qDebug() << "[MODEL] курс" << m_rates.at(index.row()).code << "изменён на" << newValue;
+    return true;
+}
+
+Qt::ItemFlags RateModel::flags(const QModelIndex &index) const
+{
+    if (!index.isValid())
+        return Qt::NoItemFlags;
+
+    Qt::ItemFlags f = QAbstractListModel::flags(index);
+    // Курс базовой валюты (рубля) всегда равен 1 и не редактируется
+    if (m_rates.at(index.row()).code != Currency::BASE_CODE)
+        f |= Qt::ItemIsEditable;
+    return f;
+}
+
+bool RateModel::removeRows(int row, int count, const QModelIndex &parent)
+{
+    if (parent.isValid() || count <= 0 || row < 0 || row + count > m_rates.size())
+        return false;
+
+    beginRemoveRows(QModelIndex(), row, row + count - 1);
+    for (int i = 0; i < count; ++i)
+        m_rates.removeAt(row);
+    endRemoveRows();
+    qDebug() << "[MODEL] удалено строк:" << count << ", осталось:" << m_rates.size();
+    return true;
+}
+
+bool RateModel::addRate(const Rate &rate)
+{
+    if (rate.code.isEmpty() || rate.value <= 0.0 || indexOfCode(rate.code) >= 0)
+        return false;
+
+    const int row = m_rates.size();
+    beginInsertRows(QModelIndex(), row, row);
+    m_rates.append(rate);
+    endInsertRows();
+    qDebug() << "[MODEL] добавлен курс" << rate.code << rate.value;
+    return true;
+}
+
+void RateModel::setRates(const QList<Rate> &rates)
+{
+    beginResetModel();
+    m_rates = rates;
+    endResetModel();
+}
+
+Rate RateModel::rate(int row) const
+{
+    return (row >= 0 && row < m_rates.size()) ? m_rates.at(row) : Rate();
+}
+
+int RateModel::indexOfCode(const QString &code) const
+{
+    for (int i = 0; i < m_rates.size(); ++i) {
+        if (m_rates.at(i).code == code)
+            return i;
+    }
+    return -1;
+}
