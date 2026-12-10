@@ -1,6 +1,7 @@
 
 #include "mainwindow.h"
 
+#include "converterform.h"
 #include "ratedelegate.h"
 #include "ratemodel.h"
 #include "sampledata.h"
@@ -11,6 +12,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QSplitter>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QTimer>
@@ -97,13 +99,22 @@ void MainWindow::createCentralWidget()
     m_model = new RateModel(this);
     m_model->setRates(SampleData::rates());
 
-    setCentralWidget(createRatesPanel());   // окно становится владельцем виджета
+    // Слева форма конвертации, справа список курсов; граница двигается мышью
+    auto *splitter = new QSplitter(Qt::Horizontal, this);
+    m_converterForm = new ConverterForm(m_model, splitter);
+    splitter->addWidget(m_converterForm);
+    splitter->addWidget(createRatesPanel());
+    splitter->setStretchFactor(0, FORM_STRETCH);
+    splitter->setStretchFactor(1, LIST_STRETCH);
+    splitter->setChildrenCollapsible(false);   // ни одна панель не схлопывается в ноль
+
+    setCentralWidget(splitter);   // окно становится владельцем виджета
 }
 
 // Панель со списком курсов: Model-View + делегат (ЛР5)
 QWidget *MainWindow::createRatesPanel()
 {
-    auto *panel = new QWidget(this);
+    auto *panel = new QWidget;   // родителя назначит splitter при addWidget()
     auto *layout = new QVBoxLayout(panel);
     layout->setContentsMargins(PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN);
 
