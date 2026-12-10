@@ -6,6 +6,7 @@
 #include <QTimer>
 
 class QAction;
+class ChartWidget;
 class ConverterForm;
 class QDoubleSpinBox;
 class QLineEdit;
@@ -32,6 +33,7 @@ private slots:
     void onAddRate();
     void onDeleteRate();
     void updateDeleteState();
+    void updateChart();
     void onAbout();
 
 private:
@@ -48,6 +50,7 @@ private:
     static constexpr int START_WIDTH = 900;
     static constexpr int START_HEIGHT = 560;
     static constexpr int PANEL_MARGIN = 12;
+    static constexpr int HISTORY_DAYS = 30;
     static constexpr int CODE_LENGTH = 3;
     static constexpr int CODE_FIELD_WIDTH = 70;
     static constexpr double RATE_MIN = 0.0001;
@@ -65,6 +68,7 @@ private:
     QTimer *m_ratesTimer = nullptr;
 
     ConverterForm *m_converterForm = nullptr;   // форма конвертации (ЛР4)
+    ChartWidget *m_chart = nullptr;             // график курса (ЛР6)
     RateModel *m_model = nullptr;      // единственный источник данных о курсах
     QListView *m_rateView = nullptr;   // список курсов, привязанный к модели
     QLineEdit *m_codeInput = nullptr;

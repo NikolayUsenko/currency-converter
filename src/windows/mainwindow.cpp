@@ -1,6 +1,7 @@
 
 #include "mainwindow.h"
 
+#include "chartwidget.h"
 #include "converterform.h"
 #include "ratedelegate.h"
 #include "ratemodel.h"
@@ -117,14 +118,39 @@ void MainWindow::createCentralWidget()
 
     // Слева форма конвертации, справа список курсов; граница двигается мышью
     auto *splitter = new QSplitter(Qt::Horizontal, this);
-    m_converterForm = new ConverterForm(m_model, splitter);
-    splitter->addWidget(m_converterForm);
+    auto *left = new QWidget;   // родителя назначит splitter при addWidget()
+    auto *leftLayout = new QVBoxLayout(left);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    m_converterForm = new ConverterForm(m_model, left);
+    m_chart = new ChartWidget(left);
+    leftLayout->addWidget(m_converterForm);
+    leftLayout->addWidget(m_chart, /*stretch=*/1);   // график забирает свободную высоту
+
+    splitter->addWidget(left);
     splitter->addWidget(createRatesPanel());
     splitter->setStretchFactor(0, FORM_STRETCH);
     splitter->setStretchFactor(1, LIST_STRETCH);
     splitter->setChildrenCollapsible(false);   // ни одна панель не схлопывается в ноль
 
     setCentralWidget(splitter);   // окно становится владельцем виджета
+
+    // График следует за текущей строкой списка; пересчитывается при правке курса
+    connect(m_rateView->selectionModel(), &QItemSelectionModel::currentChanged,
+            this, &MainWindow::updateChart);
+    connect(m_model, &QAbstractItemModel::dataChanged, this, &MainWindow::updateChart);
+    // Выбор исходной валюты в форме выделяет её в списке -> меняется график
+    connect(m_converterForm, &ConverterForm::fromRowChanged, this, [this](int row) {
+        m_rateView->setCurrentIndex(m_model->index(row));
+    });
+    // Наведение на точку графика показывает значение в статус-баре
+    connect(m_chart, &ChartWidget::pointHovered, this, [this](const QDate &date, double value) {
+        statusBar()->showMessage(tr("%1: %2 ₽").arg(date.toString(QStringLiteral("dd.MM.yyyy")))
+                                     .arg(value, 0, 'f', 4));
+    });
+    connect(m_chart, &ChartWidget::hoverCleared, statusBar(), &QStatusBar::clearMessage);
+
+    // Стартовое состояние: выделена исходная валюта формы
+    m_rateView->setCurrentIndex(m_model->index(m_model->indexOfCode(m_converterForm->fromCode())));
 }
 
 // Панель со списком курсов: Model-View + делегат (ЛР5)
@@ -236,6 +262,23 @@ void MainWindow::updateDeleteState()
     const bool canDelete = current.isValid()
             && m_model->rate(current.row()).code != Currency::BASE_CODE;
     m_deleteAction->setEnabled(canDelete);
+}
+
+void MainWindow::updateChart()
+{
+    const QModelIndex current = m_rateView->currentIndex();
+    if (!current.isValid()) {
+        m_chart->clear();
+        return;
+    }
+
+    const Rate rate = m_model->rate(current.row());
+    if (rate.code == Currency::BASE_CODE) {   // у базовой валюты истории нет
+        m_chart->setSeries(tr("%1 — базовая валюта").arg(rate.code), {});
+        return;
+    }
+    m_chart->setSeries(tr("%1/%2 за %3 дн.").arg(rate.code, Currency::BASE_CODE).arg(HISTORY_DAYS),
+                       SampleData::history(rate.code, rate.value, HISTORY_DAYS));
 }
 
 void MainWindow::onDeleteRate()
