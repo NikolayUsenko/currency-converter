@@ -14,6 +14,7 @@ SOURCES += \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
     src/models/ratemodel.cpp \
+    src/widgets/adaptivefield.cpp \
     src/windows/mainwindow.cpp
 
 HEADERS += \
@@ -22,6 +23,7 @@ HEADERS += \
     src/core/sampledata.h \
     src/models/ratedelegate.h \
     src/models/ratemodel.h \
+    src/widgets/adaptivefield.h \
     src/windows/mainwindow.h
 
 qnx: target.path = /tmp/$${TARGET}/bin
