@@ -6,13 +6,16 @@ TARGET = CurrencyConverter
 
 TEMPLATE = app
 
-INCLUDEPATH += src/windows
+INCLUDEPATH += src/windows src/core src/models src/widgets
 
 SOURCES += \
     src/main.cpp \
+    src/core/converter.cpp \
     src/windows/mainwindow.cpp
 
 HEADERS += \
+    src/core/converter.h \
+    src/core/rate.h \
     src/windows/mainwindow.h
 
 qnx: target.path = /tmp/$${TARGET}/bin
