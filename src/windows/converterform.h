@@ -1,0 +1,61 @@
+#ifndef CONVERTERFORM_H
+#define CONVERTERFORM_H
+
+#include <QWidget>
+
+class AdaptiveLineEdit;
+class QComboBox;
+class QFormLayout;
+class QLabel;
+class QModelIndex;
+class QPushButton;
+class QVBoxLayout;
+class RateModel;
+
+/**
+ * @brief Форма конвертации: сумма, исходная и целевая валюта, результат.
+ *
+ * Построена на QFormLayout (ЛР4): поля тянутся по ширине, кнопки прижаты
+ * вправо пружиной. Результат пересчитывается при любом изменении ввода
+ * или модели курсов.
+ */
+class ConverterForm : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit ConverterForm(RateModel *model, QWidget *parent = nullptr);
+
+    QString fromCode() const;
+    QString toCode() const;
+
+    // Очищает сумму и возвращает фокус в поле ввода («Новая конвертация»)
+    void reset();
+
+signals:
+    // Исходная валюта изменилась (строка в модели курсов)
+    void fromRowChanged(int row);
+
+private slots:
+    void recalculate();
+    void swapCurrencies();
+
+private:
+    void setupUi();
+
+    static constexpr int MARGIN = 12;
+    static constexpr int SPACING = 8;
+    static constexpr int RESULT_DECIMALS = 2;
+    static constexpr double MAX_AMOUNT = 1e12;
+
+    RateModel *m_model;                 // модель принадлежит MainWindow
+    AdaptiveLineEdit *m_amount = nullptr;
+    AdaptiveLineEdit *m_result = nullptr;
+    QComboBox *m_from = nullptr;
+    QComboBox *m_to = nullptr;
+    QLabel *m_hint = nullptr;           // «1 USD = 0.92 EUR»
+    QPushButton *m_swapButton = nullptr;
+    QPushButton *m_clearButton = nullptr;
+};
+
+#endif // CONVERTERFORM_H
