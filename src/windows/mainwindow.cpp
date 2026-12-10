@@ -7,6 +7,7 @@
 #include "sampledata.h"
 
 #include <QAction>
+#include <QKeySequence>
 #include <QDate>
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
@@ -64,6 +65,11 @@ void MainWindow::createActions()
     connect(m_refreshAction, &QAction::triggered,
             this, &MainWindow::onRefreshRates);
 
+    m_deleteAction = new QAction(tr("&Удалить курс"), this);
+    m_deleteAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+D")));
+    m_deleteAction->setEnabled(false);   // активно только при выделенной строке
+    connect(m_deleteAction, &QAction::triggered, this, &MainWindow::onDeleteRate);
+
     m_aboutAction = new QAction(tr("&О программе"), this);
     connect(m_aboutAction, &QAction::triggered, this, &MainWindow::onAbout);
 }
@@ -78,6 +84,7 @@ void MainWindow::createMenus()
 
     QMenu *ratesMenu = menuBar()->addMenu(tr("&Курсы"));
     ratesMenu->addAction(m_refreshAction);
+    ratesMenu->addAction(m_deleteAction);
 
     QMenu *helpMenu = menuBar()->addMenu(tr("&Справка"));
     helpMenu->addAction(m_aboutAction);
@@ -90,6 +97,7 @@ void MainWindow::createToolBar()
     toolBar->setObjectName("MainToolBar");
     toolBar->addAction(m_newAction);
     toolBar->addAction(m_refreshAction);
+    toolBar->addAction(m_deleteAction);
 }
 
 void MainWindow::createStatusBar()
@@ -159,6 +167,17 @@ QWidget *MainWindow::createRatesPanel()
     valueRow->addWidget(m_addButton);
     layout->addLayout(valueRow);
 
+    auto *deleteButton = new QPushButton(tr("Удалить выделенный курс"), panel);
+    connect(deleteButton, &QPushButton::clicked, m_deleteAction, &QAction::trigger);
+    connect(m_deleteAction, &QAction::changed, deleteButton,
+            [this, deleteButton] { deleteButton->setEnabled(m_deleteAction->isEnabled()); });
+    deleteButton->setEnabled(false);
+    layout->addWidget(deleteButton);
+
+    // Доступность удаления зависит от текущей строки списка
+    connect(m_rateView->selectionModel(), &QItemSelectionModel::currentChanged,
+            this, &MainWindow::updateDeleteState);
+
     connect(m_addButton, &QPushButton::clicked, this, &MainWindow::onAddRate);
     connect(m_codeInput, &QLineEdit::returnPressed, this, &MainWindow::onAddRate);
 
@@ -206,6 +225,40 @@ void MainWindow::onAddRate()
     m_rateView->setCurrentIndex(added);   // выделить и показать новую строку
     m_rateView->scrollTo(added);
     statusBar()->showMessage(tr("Добавлен курс %1").arg(code), STATUS_TIMEOUT_MS);
+}
+
+void MainWindow::updateDeleteState()
+{
+    const QModelIndex current = m_rateView->currentIndex();
+    // Рубль — базовая валюта: без него пересчёт теряет смысл, удалять его нельзя
+    const bool canDelete = current.isValid()
+            && m_model->rate(current.row()).code != Currency::BASE_CODE;
+    m_deleteAction->setEnabled(canDelete);
+}
+
+void MainWindow::onDeleteRate()
+{
+    const QModelIndex current = m_rateView->currentIndex();
+    if (!current.isValid())
+        return;
+
+    const Rate rate = m_model->rate(current.row());
+    if (rate.code == Currency::BASE_CODE) {
+        statusBar()->showMessage(tr("Базовую валюту удалить нельзя"), STATUS_TIMEOUT_MS);
+        return;
+    }
+
+    // Удаление только с подтверждением
+    const auto answer = QMessageBox::question(
+        this, tr("Удаление курса"),
+        tr("Удалить курс %1 (%2)?").arg(rate.code, rate.name),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes)
+        return;
+
+    m_model->removeRow(current.row());   // view обновится сам по сигналам модели
+    updateDeleteState();
+    statusBar()->showMessage(tr("Курс %1 удалён").arg(rate.code), STATUS_TIMEOUT_MS);
 }
 
 void MainWindow::onAbout()

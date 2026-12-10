@@ -30,6 +30,8 @@ private slots:
     void onNew();
     void onRefreshRates();
     void onAddRate();
+    void onDeleteRate();
+    void updateDeleteState();
     void onAbout();
 
 private:
@@ -57,6 +59,7 @@ private:
     QAction *m_newAction = nullptr;
     QAction *m_quitAction = nullptr;
     QAction *m_refreshAction = nullptr;
+    QAction *m_deleteAction = nullptr;
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
