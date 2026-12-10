@@ -11,6 +11,7 @@ INCLUDEPATH += src/windows src/core src/models src/widgets
 SOURCES += \
     src/main.cpp \
     src/core/converter.cpp \
+    src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
     src/models/ratemodel.cpp \
     src/windows/mainwindow.cpp
@@ -18,6 +19,7 @@ SOURCES += \
 HEADERS += \
     src/core/converter.h \
     src/core/rate.h \
+    src/core/sampledata.h \
     src/models/ratedelegate.h \
     src/models/ratemodel.h \
     src/windows/mainwindow.h
