@@ -309,5 +309,5 @@ void MainWindow::onDeleteRate()
 void MainWindow::onAbout()
 {
     QMessageBox::about(this, tr("О программе"),
-                       tr("Конвертер валют v0.1\nКурсы ЦБ РФ.\nСквозной проект, Qt + C++17."));
+                       tr("Конвертер валют v0.2\nКурсы ЦБ РФ.\nСквозной проект, Qt + C++17."));
 }
