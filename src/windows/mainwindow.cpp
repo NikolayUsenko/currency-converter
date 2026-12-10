@@ -56,6 +56,7 @@ void MainWindow::createActions()
 {
     // Родитель this => действия удалятся вместе с окном
     m_newAction = new QAction(tr("&Новая конвертация"), this);
+    m_newAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+N")));
     connect(m_newAction, &QAction::triggered, this, &MainWindow::onNew);
 
     m_quitAction = new QAction(tr("&Выход"), this);
@@ -186,6 +187,7 @@ QWidget *MainWindow::createRatesPanel()
 
 void MainWindow::onNew()
 {
+    m_converterForm->reset();   // очистить сумму и вернуть фокус в поле ввода
     statusBar()->showMessage(tr("Новая конвертация"), STATUS_TIMEOUT_MS);
 }
 
