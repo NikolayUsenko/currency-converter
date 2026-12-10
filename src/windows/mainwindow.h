@@ -6,6 +6,8 @@
 #include <QTimer>
 
 class QAction;
+class QListView;
+class RateModel;
 
 /**
  * @brief Главное окно приложения «Конвертер валют».
@@ -31,12 +33,14 @@ private:
     void createToolBar();
     void createStatusBar();
     void createCentralWidget();
+    QWidget *createRatesPanel();
 
     static constexpr int STATUS_TIMEOUT_MS = 3000;
-    static constexpr int MIN_WIDTH = 480;
-    static constexpr int MIN_HEIGHT = 360;
-    static constexpr int START_WIDTH = 640;
-    static constexpr int START_HEIGHT = 420;
+    static constexpr int MIN_WIDTH = 640;
+    static constexpr int MIN_HEIGHT = 420;
+    static constexpr int START_WIDTH = 900;
+    static constexpr int START_HEIGHT = 560;
+    static constexpr int PANEL_MARGIN = 12;
 
     QAction *m_newAction = nullptr;
     QAction *m_quitAction = nullptr;
@@ -44,6 +48,9 @@ private:
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
+
+    RateModel *m_model = nullptr;      // единственный источник данных о курсах
+    QListView *m_rateView = nullptr;   // список курсов, привязанный к модели
 };
 
 #endif // MAINWINDOW_H

@@ -1,14 +1,20 @@
 
 #include "mainwindow.h"
 
+#include "ratedelegate.h"
+#include "ratemodel.h"
+#include "sampledata.h"
+
 #include <QAction>
 #include <QLabel>
+#include <QListView>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QTimer>
+#include <QVBoxLayout>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -79,17 +85,38 @@ void MainWindow::createToolBar()
 
 void MainWindow::createStatusBar()
 {
-    auto *info = new QLabel(tr("Курсы: не загружены"), this);
+    auto *info = new QLabel(tr("Курсы: тестовые данные"), this);
     statusBar()->addPermanentWidget(info);
     statusBar()->showMessage(tr("Готово"), STATUS_TIMEOUT_MS);
 }
 
-// Заглушка: однажды здесь появится форма конвертации
 void MainWindow::createCentralWidget()
 {
-    auto *placeholder = new QLabel(tr("Здесь будет форма конвертации"), this);
-    placeholder->setAlignment(Qt::AlignCenter);
-    setCentralWidget(placeholder);   // окно становится владельцем виджета
+    // Модель создаётся с родителем this и наполняется тестовыми данными
+    // (позже курсы будут грузиться из SQLite и API ЦБ)
+    m_model = new RateModel(this);
+    m_model->setRates(SampleData::rates());
+
+    setCentralWidget(createRatesPanel());   // окно становится владельцем виджета
+}
+
+// Панель со списком курсов: Model-View + делегат (ЛР5)
+QWidget *MainWindow::createRatesPanel()
+{
+    auto *panel = new QWidget(this);
+    auto *layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN);
+
+    layout->addWidget(new QLabel(tr("<b>Курсы валют</b>"), panel));
+
+    m_rateView = new QListView(panel);
+    m_rateView->setModel(m_model);
+    m_rateView->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_rateView->setEditTriggers(QAbstractItemView::DoubleClicked);   // правка по двойному клику
+    m_rateView->setItemDelegate(new RateDelegate(m_rateView));       // родитель = view
+    layout->addWidget(m_rateView, /*stretch=*/1);                    // список тянется по высоте
+
+    return panel;
 }
 
 void MainWindow::onNew()
