@@ -15,6 +15,7 @@ SOURCES += \
     src/models/ratedelegate.cpp \
     src/models/ratemodel.cpp \
     src/widgets/adaptivefield.cpp \
+    src/widgets/chartwidget.cpp \
     src/windows/converterform.cpp \
     src/windows/mainwindow.cpp
 
@@ -25,6 +26,7 @@ HEADERS += \
     src/models/ratedelegate.h \
     src/models/ratemodel.h \
     src/widgets/adaptivefield.h \
+    src/widgets/chartwidget.h \
     src/windows/converterform.h \
     src/windows/mainwindow.h
 
