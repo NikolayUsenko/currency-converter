@@ -7,6 +7,13 @@
 #include "sampledata.h"
 
 #include <QAction>
+#include <QDate>
+#include <QDoubleSpinBox>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 #include <QLabel>
 #include <QListView>
 #include <QMenu>
@@ -127,6 +134,34 @@ QWidget *MainWindow::createRatesPanel()
     m_rateView->setItemDelegate(new RateDelegate(m_rateView));       // родитель = view
     layout->addWidget(m_rateView, /*stretch=*/1);                    // список тянется по высоте
 
+    // Строка добавления курса: код, название, значение и кнопка
+    auto *inputRow = new QHBoxLayout();
+    m_codeInput = new QLineEdit(panel);
+    m_codeInput->setPlaceholderText(tr("Код"));
+    m_codeInput->setMaxLength(CODE_LENGTH);
+    m_codeInput->setFixedWidth(CODE_FIELD_WIDTH);
+    m_codeInput->setValidator(new QRegularExpressionValidator(
+        QRegularExpression(QStringLiteral("[A-Za-z]{0,3}")), m_codeInput));
+    m_nameInput = new QLineEdit(panel);
+    m_nameInput->setPlaceholderText(tr("Название (необязательно)"));
+    inputRow->addWidget(m_codeInput);
+    inputRow->addWidget(m_nameInput, /*stretch=*/1);   // название тянется
+    layout->addLayout(inputRow);
+
+    auto *valueRow = new QHBoxLayout();
+    m_valueInput = new QDoubleSpinBox(panel);
+    m_valueInput->setDecimals(RATE_DECIMALS);
+    m_valueInput->setRange(RATE_MIN, RATE_MAX);
+    m_valueInput->setValue(1.0);
+    m_valueInput->setSuffix(tr(" ₽"));
+    m_addButton = new QPushButton(tr("Добавить"), panel);
+    valueRow->addWidget(m_valueInput, /*stretch=*/1);
+    valueRow->addWidget(m_addButton);
+    layout->addLayout(valueRow);
+
+    connect(m_addButton, &QPushButton::clicked, this, &MainWindow::onAddRate);
+    connect(m_codeInput, &QLineEdit::returnPressed, this, &MainWindow::onAddRate);
+
     return panel;
 }
 
@@ -140,6 +175,37 @@ void MainWindow::onRefreshRates()
 {
     statusBar()->showMessage(tr("Загрузка курсов будет добавлена позже"),
                              STATUS_TIMEOUT_MS);
+}
+
+void MainWindow::onAddRate()
+{
+    const QString code = m_codeInput->text().trimmed().toUpper();
+    if (code.length() != CODE_LENGTH) {
+        statusBar()->showMessage(tr("Код валюты должен состоять из 3 латинских букв"),
+                                 STATUS_TIMEOUT_MS);
+        m_codeInput->setFocus();
+        return;
+    }
+
+    Rate rate;
+    rate.code = code;
+    rate.name = m_nameInput->text().trimmed().isEmpty() ? code : m_nameInput->text().trimmed();
+    rate.value = m_valueInput->value();
+    rate.date = QDate::currentDate();
+
+    // Изменяем модель, а не view: список обновится сам по сигналам модели
+    if (!m_model->addRate(rate)) {
+        statusBar()->showMessage(tr("Валюта %1 уже есть в списке").arg(code), STATUS_TIMEOUT_MS);
+        return;
+    }
+
+    m_codeInput->clear();
+    m_nameInput->clear();
+    m_valueInput->setValue(1.0);
+    const QModelIndex added = m_model->index(m_model->rowCount() - 1);
+    m_rateView->setCurrentIndex(added);   // выделить и показать новую строку
+    m_rateView->scrollTo(added);
+    statusBar()->showMessage(tr("Добавлен курс %1").arg(code), STATUS_TIMEOUT_MS);
 }
 
 void MainWindow::onAbout()

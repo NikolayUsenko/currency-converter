@@ -7,7 +7,10 @@
 
 class QAction;
 class ConverterForm;
+class QDoubleSpinBox;
+class QLineEdit;
 class QListView;
+class QPushButton;
 class RateModel;
 
 /**
@@ -26,6 +29,7 @@ public:
 private slots:
     void onNew();
     void onRefreshRates();
+    void onAddRate();
     void onAbout();
 
 private:
@@ -42,6 +46,11 @@ private:
     static constexpr int START_WIDTH = 900;
     static constexpr int START_HEIGHT = 560;
     static constexpr int PANEL_MARGIN = 12;
+    static constexpr int CODE_LENGTH = 3;
+    static constexpr int CODE_FIELD_WIDTH = 70;
+    static constexpr double RATE_MIN = 0.0001;
+    static constexpr double RATE_MAX = 1000000.0;
+    static constexpr int RATE_DECIMALS = 4;
     static constexpr int FORM_STRETCH = 3;
     static constexpr int LIST_STRETCH = 2;
 
@@ -55,6 +64,10 @@ private:
     ConverterForm *m_converterForm = nullptr;   // форма конвертации (ЛР4)
     RateModel *m_model = nullptr;      // единственный источник данных о курсах
     QListView *m_rateView = nullptr;   // список курсов, привязанный к модели
+    QLineEdit *m_codeInput = nullptr;
+    QLineEdit *m_nameInput = nullptr;
+    QDoubleSpinBox *m_valueInput = nullptr;
+    QPushButton *m_addButton = nullptr;
 };
 
 #endif // MAINWINDOW_H
