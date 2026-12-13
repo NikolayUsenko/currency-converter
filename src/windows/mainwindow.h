@@ -8,6 +8,7 @@
 class QAction;
 class ChartWidget;
 class ConverterForm;
+class HotkeyFilter;
 class QDoubleSpinBox;
 class QLineEdit;
 class QListView;
@@ -36,6 +37,7 @@ private slots:
     void updateDeleteState();
     void updateChart();
     void onSearchTextChanged(const QString &text);
+    void onFind();
     void onAbout();
 
 private:
@@ -66,9 +68,11 @@ private:
     QAction *m_quitAction = nullptr;
     QAction *m_refreshAction = nullptr;
     QAction *m_deleteAction = nullptr;
+    QAction *m_findAction = nullptr;
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
+    HotkeyFilter *m_hotkeyFilter = nullptr;   // Ctrl+F на уровне приложения (ЛР7)
 
     ConverterForm *m_converterForm = nullptr;   // форма конвертации (ЛР4)
     ChartWidget *m_chart = nullptr;             // график курса (ЛР6)

@@ -3,11 +3,13 @@
 
 #include "chartwidget.h"
 #include "converterform.h"
+#include "hotkeyfilter.h"
 #include "ratedelegate.h"
 #include "ratemodel.h"
 #include "sampledata.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QKeySequence>
 #include <QDate>
 #include <QDoubleSpinBox>
@@ -41,6 +43,12 @@ MainWindow::MainWindow(QWidget *parent)
     createStatusBar();
     createCentralWidget();
 
+    // Фильтр на qApp видит клавиши раньше всех и работает при любом фокусе.
+    // У действия «Найти» нет собственного shortcut, чтобы Ctrl+F не сработал дважды
+    m_hotkeyFilter = new HotkeyFilter(this);
+    qApp->installEventFilter(m_hotkeyFilter);
+    connect(m_hotkeyFilter, &HotkeyFilter::findRequested, this, &MainWindow::onFind);
+
     // Таймер для периодического обновления курсов
     m_ratesTimer = new QTimer(this);
     m_ratesTimer->setInterval(60000);
@@ -73,6 +81,10 @@ void MainWindow::createActions()
     m_deleteAction->setEnabled(false);   // активно только при выделенной строке
     connect(m_deleteAction, &QAction::triggered, this, &MainWindow::onDeleteRate);
 
+    // Табуляция в тексте показывает подсказку сочетания, не назначая его
+    m_findAction = new QAction(tr("&Найти курс\tCtrl+F"), this);
+    connect(m_findAction, &QAction::triggered, this, &MainWindow::onFind);
+
     m_aboutAction = new QAction(tr("&О программе"), this);
     connect(m_aboutAction, &QAction::triggered, this, &MainWindow::onAbout);
 }
@@ -87,6 +99,7 @@ void MainWindow::createMenus()
 
     QMenu *ratesMenu = menuBar()->addMenu(tr("&Курсы"));
     ratesMenu->addAction(m_refreshAction);
+    ratesMenu->addAction(m_findAction);
     ratesMenu->addAction(m_deleteAction);
 
     QMenu *helpMenu = menuBar()->addMenu(tr("&Справка"));
@@ -297,6 +310,17 @@ void MainWindow::onSearchTextChanged(const QString &text)
                                  ? tr("Поиск сброшен")
                                  : tr("Найдено курсов: %1").arg(m_proxy->rowCount()),
                              STATUS_TIMEOUT_MS);
+}
+
+void MainWindow::onFind()
+{
+    // Пока открыт модальный диалог, фокус в окне менять нельзя
+    if (QApplication::activeModalWidget())
+        return;
+    activateWindow();
+    m_searchEdit->setFocus();
+    m_searchEdit->selectAll();   // новый запрос заменит старый при вводе
+    statusBar()->showMessage(tr("Введите код или название валюты"), STATUS_TIMEOUT_MS);
 }
 
 void MainWindow::updateChart()
