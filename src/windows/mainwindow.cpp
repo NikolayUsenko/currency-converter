@@ -112,6 +112,13 @@ void MainWindow::createActions()
     m_importCsvAction = new QAction(tr("&CSV (в фоновом потоке)…"), this);
     connect(m_importCsvAction, &QAction::triggered, this, &MainWindow::onImportCsv);
 
+    m_exportCsvAction = new QAction(tr("&CSV…"), this);
+    connect(m_exportCsvAction, &QAction::triggered, this, &MainWindow::onExportCsv);
+    m_exportJsonAction = new QAction(tr("&JSON…"), this);
+    connect(m_exportJsonAction, &QAction::triggered, this, &MainWindow::onExportJson);
+    m_exportBinaryAction = new QAction(tr("&Бинарный файл (.ccb)…"), this);
+    connect(m_exportBinaryAction, &QAction::triggered, this, &MainWindow::onExportBinary);
+
     m_generateAction = new QAction(tr("Создать &тестовый файл для импорта…"), this);
     connect(m_generateAction, &QAction::triggered, this, &MainWindow::onGenerateSample);
 
@@ -132,6 +139,10 @@ void MainWindow::createMenus()
     fileMenu->addSeparator();
     QMenu *importMenu = fileMenu->addMenu(tr("&Импорт"));
     importMenu->addAction(m_importCsvAction);
+    QMenu *exportMenu = fileMenu->addMenu(tr("&Экспорт"));
+    exportMenu->addAction(m_exportCsvAction);
+    exportMenu->addAction(m_exportJsonAction);
+    exportMenu->addAction(m_exportBinaryAction);
     fileMenu->addAction(m_generateAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_quitAction);
@@ -583,6 +594,64 @@ void MainWindow::onImportCancelled()
     m_importSpinner->fadeOut();
     notify(tr("Импорт отменён, добавлено новых валют: %1").arg(m_importNewCurrencies),
            NotificationWidget::Kind::Warning);
+}
+
+void MainWindow::warn(const QString &message)
+{
+    qWarning().noquote() << "[ERROR]" << message;
+    QMessageBox::warning(this, tr("Ошибка файловой операции"), message);
+}
+
+QString MainWindow::chooseExportPath(const QString &title, const QString &fileName,
+                                     const QString &filter, const QString &suffix)
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QString path = QFileDialog::getSaveFileName(this, title, QDir(dir).filePath(fileName), filter);
+    if (!path.isEmpty() && QFileInfo(path).suffix().isEmpty())
+        path += QLatin1Char('.') + suffix;   // не все платформы сами добавляют расширение
+    return path;
+}
+
+void MainWindow::onExportCsv()
+{
+    const QString path = chooseExportPath(tr("Экспорт курсов в CSV"), QStringLiteral("rates.csv"),
+                                          tr("CSV (*.csv)"), QStringLiteral("csv"));
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!Exporter::exportCsv(path, m_model->rates(), &error)) {
+        warn(error);
+        return;
+    }
+    notify(tr("Экспортировано курсов: %1 (%2)").arg(m_model->rowCount()).arg(QFileInfo(path).fileName()));
+}
+
+void MainWindow::onExportJson()
+{
+    const QString path = chooseExportPath(tr("Экспорт курсов в JSON"), QStringLiteral("rates.json"),
+                                          tr("JSON (*.json)"), QStringLiteral("json"));
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!FileStorage::saveJson(path, m_model->rates(), &error)) {
+        warn(error);
+        return;
+    }
+    notify(tr("Экспортировано курсов: %1 (%2)").arg(m_model->rowCount()).arg(QFileInfo(path).fileName()));
+}
+
+void MainWindow::onExportBinary()
+{
+    const QString path = chooseExportPath(tr("Экспорт курсов в бинарный файл"), QStringLiteral("rates.ccb"),
+                                          tr("Курсы (*.ccb)"), QStringLiteral("ccb"));
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!FileStorage::saveBinary(path, m_model->rates(), &error)) {
+        warn(error);
+        return;
+    }
+    notify(tr("Экспортировано курсов: %1 (%2)").arg(m_model->rowCount()).arg(QFileInfo(path).fileName()));
 }
 
 void MainWindow::onGenerateSample()

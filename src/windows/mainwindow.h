@@ -54,6 +54,9 @@ private slots:
     void onFind();
     void onSave();
     void onImportCsv();
+    void onExportCsv();
+    void onExportJson();
+    void onExportBinary();
     void onGenerateSample();
     void onImportStarted();
     void onImportBatch(const QList<Rate> &rates);
@@ -73,6 +76,10 @@ private:
     void setupAutosave();     // отложенное автосохранение при изменении модели
     // Записывает курсы в файл данных приложения; при ошибке возвращает false и причину
     bool saveData(QString *error = nullptr);
+    // Диалоги выбора файла; пустая строка означает отмену. К имени добавляется расширение
+    QString chooseExportPath(const QString &title, const QString &fileName,
+                             const QString &filter, const QString &suffix);
+    void warn(const QString &message);   // ошибка файловой операции без остановки программы
     QWidget *createRatesPanel();
     // Всплывающее уведомление под панелью инструментов (анимация из ЛР8)
     void notify(const QString &text, NotificationWidget::Kind kind = NotificationWidget::Kind::Info);
@@ -106,6 +113,9 @@ private:
     QAction *m_saveAction = nullptr;
     QAction *m_findAction = nullptr;
     QAction *m_importCsvAction = nullptr;
+    QAction *m_exportCsvAction = nullptr;
+    QAction *m_exportJsonAction = nullptr;
+    QAction *m_exportBinaryAction = nullptr;
     QAction *m_generateAction = nullptr;
     QAction *m_aboutAction = nullptr;
 
