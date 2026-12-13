@@ -5,11 +5,18 @@
 #include "converterform.h"
 #include "fadedialog.h"
 #include "hotkeyfilter.h"
+#include "importmanager.h"
 #include "ratedelegate.h"
 #include "ratemodel.h"
 #include "sampledata.h"
+#include "spinner.h"
 
 #include <QAction>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QProgressBar>
+#include <QStandardPaths>
 #include <QApplication>
 #include <QKeySequence>
 #include <QDate>
@@ -43,6 +50,8 @@ MainWindow::MainWindow(QWidget *parent)
     createToolBar();
     createStatusBar();
     createCentralWidget();
+
+    setupImport();
 
     // Оверлей-уведомление живёт поверх окна и скрыто до первого показа
     m_notification = new NotificationWidget(this);
@@ -85,6 +94,9 @@ void MainWindow::createActions()
     m_deleteAction->setEnabled(false);   // активно только при выделенной строке
     connect(m_deleteAction, &QAction::triggered, this, &MainWindow::onDeleteRate);
 
+    m_importCsvAction = new QAction(tr("&CSV (в фоновом потоке)…"), this);
+    connect(m_importCsvAction, &QAction::triggered, this, &MainWindow::onImportCsv);
+
     // Табуляция в тексте показывает подсказку сочетания, не назначая его
     m_findAction = new QAction(tr("&Найти курс\tCtrl+F"), this);
     connect(m_findAction, &QAction::triggered, this, &MainWindow::onFind);
@@ -98,6 +110,9 @@ void MainWindow::createMenus()
     // menuBar()->addMenu() создаёт меню с родителем menuBar
     QMenu *fileMenu = menuBar()->addMenu(tr("&Файл"));
     fileMenu->addAction(m_newAction);
+    fileMenu->addSeparator();
+    QMenu *importMenu = fileMenu->addMenu(tr("&Импорт"));
+    importMenu->addAction(m_importCsvAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_quitAction);
 
@@ -124,6 +139,22 @@ void MainWindow::createStatusBar()
 {
     auto *info = new QLabel(tr("Курсы: тестовые данные"), this);
     statusBar()->addPermanentWidget(info);
+
+    // Панель фонового импорта: появляется только пока идёт работа
+    m_importPanel = new QWidget(this);
+    auto *panelLayout = new QHBoxLayout(m_importPanel);
+    panelLayout->setContentsMargins(0, 0, 0, 0);
+    m_importSpinner = new SpinnerWidget(SPINNER_SIZE, m_importPanel);
+    m_importProgress = new QProgressBar(m_importPanel);
+    m_importProgress->setRange(0, 100);
+    m_importProgress->setFixedSize(PROGRESS_WIDTH, PROGRESS_HEIGHT);
+    auto *cancelButton = new QPushButton(tr("Отмена"), m_importPanel);
+    cancelButton->setObjectName(QStringLiteral("importCancelButton"));
+    panelLayout->addWidget(m_importSpinner);
+    panelLayout->addWidget(m_importProgress);
+    panelLayout->addWidget(cancelButton);
+    statusBar()->addPermanentWidget(m_importPanel);
+    m_importPanel->hide();
     statusBar()->showMessage(tr("Готово"), STATUS_TIMEOUT_MS);
 }
 
@@ -378,6 +409,82 @@ void MainWindow::onDeleteRate()
     m_model->removeRow(row);   // view обновится сам по сигналам модели
     updateDeleteState();
     notify(tr("Курс %1 удалён").arg(rate.code));
+}
+
+void MainWindow::setupImport()
+{
+    m_importManager = new ImportManager(this);
+
+    // Все сигналы приходят в GUI-поток: здесь можно трогать виджеты и модель
+    connect(m_importManager, &ImportManager::started, this, &MainWindow::onImportStarted);
+    connect(m_importManager, &ImportManager::progressChanged, m_importProgress, &QProgressBar::setValue);
+    connect(m_importManager, &ImportManager::batchReady, this, &MainWindow::onImportBatch);
+    connect(m_importManager, &ImportManager::finished, this, &MainWindow::onImportFinished);
+    connect(m_importManager, &ImportManager::failed, this, &MainWindow::onImportFailed);
+    connect(m_importManager, &ImportManager::cancelled, this, &MainWindow::onImportCancelled);
+
+    // Кнопка отмены стоит в панели, созданной в createStatusBar()
+    if (auto *cancelButton = m_importPanel->findChild<QPushButton *>(QStringLiteral("importCancelButton")))
+        connect(cancelButton, &QPushButton::clicked, m_importManager, &ImportManager::cancel);
+
+    // Панель прячется только после того, как спиннер плавно исчез
+    connect(m_importSpinner, &SpinnerWidget::fadedOut, this, [this] {
+        if (!m_importManager->isRunning()) {
+            m_importSpinner->stopSpin();
+            m_importPanel->hide();
+        }
+    });
+}
+
+void MainWindow::onImportCsv()
+{
+    const QString startDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Импорт курсов из CSV"), startDir,
+        tr("CSV (*.csv);;Все файлы (*)"));
+    if (path.isEmpty())
+        return;
+    m_importManager->start(path);   // вернётся сразу: работа идёт в другом потоке
+}
+
+void MainWindow::onImportStarted()
+{
+    m_importNewCurrencies = 0;
+    m_importProgress->setValue(0);
+    m_importCsvAction->setEnabled(false);   // второй импорт параллельно не запускаем
+    m_importPanel->show();
+    m_importSpinner->startSpin();
+    m_importSpinner->fadeIn();
+    statusBar()->showMessage(tr("Импорт запущен, интерфейс остаётся доступным"), STATUS_TIMEOUT_MS);
+}
+
+// Слот выполняется в GUI-потоке: модель меняем только здесь
+void MainWindow::onImportBatch(const QList<Rate> &rates)
+{
+    m_importNewCurrencies += m_model->upsertRates(rates).added;
+}
+
+void MainWindow::onImportFinished(int parsedRows, int skippedRows, qint64 elapsedMs)
+{
+    m_importCsvAction->setEnabled(true);
+    m_importSpinner->fadeOut();
+    notify(tr("Импорт завершён: строк %1, новых валют %2, пропущено %3 (%4 мс)")
+               .arg(parsedRows).arg(m_importNewCurrencies).arg(skippedRows).arg(elapsedMs));
+}
+
+void MainWindow::onImportFailed(const QString &message)
+{
+    m_importCsvAction->setEnabled(true);
+    m_importSpinner->fadeOut();
+    QMessageBox::warning(this, tr("Ошибка импорта"), message);
+}
+
+void MainWindow::onImportCancelled()
+{
+    m_importCsvAction->setEnabled(true);
+    m_importSpinner->fadeOut();
+    notify(tr("Импорт отменён, добавлено новых валют: %1").arg(m_importNewCurrencies),
+           NotificationWidget::Kind::Warning);
 }
 
 void MainWindow::onAbout()

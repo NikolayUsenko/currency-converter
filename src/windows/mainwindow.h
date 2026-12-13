@@ -6,6 +6,7 @@
 #include <QTimer>
 
 #include "notifications.h"
+#include "rate.h"
 
 class QAction;
 class ChartWidget;
@@ -13,6 +14,9 @@ class ConverterForm;
 class FadeDialog;
 class NotificationWidget;
 class HotkeyFilter;
+class ImportManager;
+class SpinnerWidget;
+class QProgressBar;
 class QDoubleSpinBox;
 class QLineEdit;
 class QListView;
@@ -42,6 +46,12 @@ private slots:
     void updateChart();
     void onSearchTextChanged(const QString &text);
     void onFind();
+    void onImportCsv();
+    void onImportStarted();
+    void onImportBatch(const QList<Rate> &rates);
+    void onImportFinished(int parsedRows, int skippedRows, qint64 elapsedMs);
+    void onImportFailed(const QString &message);
+    void onImportCancelled();
     void onAbout();
 
 private:
@@ -50,6 +60,7 @@ private:
     void createToolBar();
     void createStatusBar();
     void createCentralWidget();
+    void setupImport();   // менеджер фонового импорта и его сигналы
     QWidget *createRatesPanel();
     // Всплывающее уведомление под панелью инструментов (анимация из ЛР8)
     void notify(const QString &text, NotificationWidget::Kind kind = NotificationWidget::Kind::Info);
@@ -62,6 +73,9 @@ private:
     static constexpr int START_HEIGHT = 560;
     static constexpr int PANEL_MARGIN = 12;
     static constexpr int NOTIFY_MARGIN = 8;
+    static constexpr int SPINNER_SIZE = 22;
+    static constexpr int PROGRESS_WIDTH = 140;
+    static constexpr int PROGRESS_HEIGHT = 14;
     static constexpr int HISTORY_DAYS = 30;
     static constexpr int CODE_LENGTH = 3;
     static constexpr int CODE_FIELD_WIDTH = 70;
@@ -76,9 +90,15 @@ private:
     QAction *m_refreshAction = nullptr;
     QAction *m_deleteAction = nullptr;
     QAction *m_findAction = nullptr;
+    QAction *m_importCsvAction = nullptr;
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
+    ImportManager *m_importManager = nullptr;       // фоновый поток импорта (ЛР9)
+    QWidget *m_importPanel = nullptr;               // спиннер + прогресс + отмена в статус-баре
+    SpinnerWidget *m_importSpinner = nullptr;
+    QProgressBar *m_importProgress = nullptr;
+    int m_importNewCurrencies = 0;                  // новых валют за текущий импорт
     NotificationWidget *m_notification = nullptr;   // тосты об операциях
     FadeDialog *m_aboutDialog = nullptr;            // «О программе» с плавным появлением
     HotkeyFilter *m_hotkeyFilter = nullptr;   // Ctrl+F на уровне приложения (ЛР7)
