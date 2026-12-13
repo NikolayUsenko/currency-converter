@@ -112,6 +112,11 @@ void MainWindow::createActions()
     m_importCsvAction = new QAction(tr("&CSV (в фоновом потоке)…"), this);
     connect(m_importCsvAction, &QAction::triggered, this, &MainWindow::onImportCsv);
 
+    m_importJsonAction = new QAction(tr("&JSON…"), this);
+    connect(m_importJsonAction, &QAction::triggered, this, &MainWindow::onImportJson);
+    m_importBinaryAction = new QAction(tr("&Бинарный файл (.ccb)…"), this);
+    connect(m_importBinaryAction, &QAction::triggered, this, &MainWindow::onImportBinary);
+
     m_exportCsvAction = new QAction(tr("&CSV…"), this);
     connect(m_exportCsvAction, &QAction::triggered, this, &MainWindow::onExportCsv);
     m_exportJsonAction = new QAction(tr("&JSON…"), this);
@@ -139,6 +144,8 @@ void MainWindow::createMenus()
     fileMenu->addSeparator();
     QMenu *importMenu = fileMenu->addMenu(tr("&Импорт"));
     importMenu->addAction(m_importCsvAction);
+    importMenu->addAction(m_importJsonAction);
+    importMenu->addAction(m_importBinaryAction);
     QMenu *exportMenu = fileMenu->addMenu(tr("&Экспорт"));
     exportMenu->addAction(m_exportCsvAction);
     exportMenu->addAction(m_exportJsonAction);
@@ -610,6 +617,52 @@ QString MainWindow::chooseExportPath(const QString &title, const QString &fileNa
     if (!path.isEmpty() && QFileInfo(path).suffix().isEmpty())
         path += QLatin1Char('.') + suffix;   // не все платформы сами добавляют расширение
     return path;
+}
+
+QString MainWindow::chooseImportPath(const QString &title, const QString &filter)
+{
+    return QFileDialog::getOpenFileName(
+        this, title, QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation), filter);
+}
+
+void MainWindow::mergeImported(const QList<Rate> &rates, const QString &sourceName)
+{
+    if (rates.isEmpty()) {
+        notify(tr("Файл %1 не содержит курсов").arg(sourceName), NotificationWidget::Kind::Warning);
+        return;
+    }
+    const RateModel::UpsertResult result = m_model->upsertRates(rates);
+    notify(tr("Импорт из %1: новых валют %2, курсов обновлено %3")
+               .arg(sourceName).arg(result.added).arg(result.updated));
+}
+
+void MainWindow::onImportJson()
+{
+    const QString path = chooseImportPath(tr("Импорт курсов из JSON"), tr("JSON (*.json);;Все файлы (*)"));
+    if (path.isEmpty())
+        return;
+    QList<Rate> rates;
+    QString error;
+    if (!FileStorage::loadJson(path, &rates, &error)) {
+        warn(error);
+        return;
+    }
+    mergeImported(rates, QFileInfo(path).fileName());
+}
+
+void MainWindow::onImportBinary()
+{
+    const QString path = chooseImportPath(tr("Импорт курсов из бинарного файла"),
+                                          tr("Курсы (*.ccb);;Все файлы (*)"));
+    if (path.isEmpty())
+        return;
+    QList<Rate> rates;
+    QString error;
+    if (!FileStorage::loadBinary(path, &rates, &error)) {
+        warn(error);
+        return;
+    }
+    mergeImported(rates, QFileInfo(path).fileName());
 }
 
 void MainWindow::onExportCsv()
