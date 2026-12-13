@@ -18,6 +18,7 @@ SOURCES += \
     src/widgets/chartwidget.cpp \
     src/widgets/hotkeyfilter.cpp \
     src/widgets/numericfilter.cpp \
+    src/widgets/spinner.cpp \
     src/windows/converterform.cpp \
     src/windows/mainwindow.cpp
 
@@ -31,6 +32,7 @@ HEADERS += \
     src/widgets/chartwidget.h \
     src/widgets/hotkeyfilter.h \
     src/widgets/numericfilter.h \
+    src/widgets/spinner.h \
     src/windows/converterform.h \
     src/windows/mainwindow.h
 
