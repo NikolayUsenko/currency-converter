@@ -6,13 +6,14 @@ TARGET = CurrencyConverter
 
 TEMPLATE = app
 
-INCLUDEPATH += src/windows src/core src/models src/widgets
+INCLUDEPATH += src/windows src/core src/models src/widgets src/storage src/threads
 
 SOURCES += \
     src/main.cpp \
     src/core/converter.cpp \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
+    src/threads/fileparser.cpp \
     src/models/ratemodel.cpp \
     src/widgets/adaptivefield.cpp \
     src/widgets/chartwidget.cpp \
@@ -29,6 +30,8 @@ HEADERS += \
     src/core/rate.h \
     src/core/sampledata.h \
     src/models/ratedelegate.h \
+    src/storage/csvformat.h \
+    src/threads/fileparser.h \
     src/models/ratemodel.h \
     src/widgets/adaptivefield.h \
     src/widgets/chartwidget.h \
