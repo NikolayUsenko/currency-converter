@@ -14,6 +14,7 @@ SOURCES += \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
     src/threads/fileparser.cpp \
+    src/threads/importmanager.cpp \
     src/models/ratemodel.cpp \
     src/widgets/adaptivefield.cpp \
     src/widgets/chartwidget.cpp \
@@ -32,6 +33,7 @@ HEADERS += \
     src/models/ratedelegate.h \
     src/storage/csvformat.h \
     src/threads/fileparser.h \
+    src/threads/importmanager.h \
     src/models/ratemodel.h \
     src/widgets/adaptivefield.h \
     src/widgets/chartwidget.h \
