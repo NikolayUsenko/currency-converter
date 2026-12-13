@@ -20,6 +20,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QProgressBar>
 #include <QStandardPaths>
@@ -60,6 +61,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setupImport();
     setupAutosave();
+    setupWatcher();
 
     // Оверлей-уведомление живёт поверх окна и скрыто до первого показа
     m_notification = new NotificationWidget(this);
@@ -298,7 +300,45 @@ void MainWindow::loadInitialData()
 
 bool MainWindow::saveData(QString *error)
 {
-    return FileStorage::saveJson(FileStorage::defaultJsonPath(), m_model->rates(), error);
+    const QString path = FileStorage::defaultJsonPath();
+    if (!FileStorage::saveJson(path, m_model->rates(), error))
+        return false;
+
+    // Запоминаем время своей записи, чтобы отличать её от правок другой программой.
+    // Атомарная замена файла снимает наблюдение, поэтому путь добавляем заново
+    m_lastSaveTime = QFileInfo(path).lastModified();
+    if (m_watcher && !m_watcher->files().contains(path))
+        m_watcher->addPath(path);
+    return true;
+}
+
+void MainWindow::setupWatcher()
+{
+    m_watcher = new QFileSystemWatcher(this);
+    const QString path = FileStorage::defaultJsonPath();
+    if (QFile::exists(path)) {
+        m_lastSaveTime = QFileInfo(path).lastModified();
+        m_watcher->addPath(path);
+    }
+    connect(m_watcher, &QFileSystemWatcher::fileChanged, this, &MainWindow::onDataFileChanged);
+}
+
+void MainWindow::onDataFileChanged(const QString &path)
+{
+    const QFileInfo info(path);
+    if (info.exists()) {
+        // После замены файла наблюдение могло слететь: восстанавливаем
+        if (!m_watcher->files().contains(path))
+            m_watcher->addPath(path);
+        if (info.lastModified() == m_lastSaveTime)
+            return;   // это наша собственная запись, пугать пользователя не нужно
+        notify(tr("Файл данных изменён другой программой. При следующем сохранении он будет перезаписан"),
+               NotificationWidget::Kind::Warning);
+    } else {
+        notify(tr("Файл данных удалён. Он будет создан заново при сохранении"),
+               NotificationWidget::Kind::Warning);
+    }
+    qDebug() << "[WATCH] файл данных изменён извне:" << path;
 }
 
 void MainWindow::setupAutosave()

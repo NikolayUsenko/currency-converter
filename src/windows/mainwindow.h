@@ -2,6 +2,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <QDateTime>
 #include <QMainWindow>
 #include <QTimer>
 
@@ -17,6 +18,7 @@ class HotkeyFilter;
 class ImportManager;
 class SpinnerWidget;
 class QCloseEvent;
+class QFileSystemWatcher;
 class QProgressBar;
 class QDoubleSpinBox;
 class QLabel;
@@ -53,6 +55,7 @@ private slots:
     void onSearchTextChanged(const QString &text);
     void onFind();
     void onSave();
+    void onDataFileChanged(const QString &path);
     void onImportCsv();
     void onImportJson();
     void onImportBinary();
@@ -76,6 +79,7 @@ private:
     void setupImport();   // менеджер фонового импорта и его сигналы
     void loadInitialData();   // восстановить сохранённые курсы или взять тестовые
     void setupAutosave();     // отложенное автосохранение при изменении модели
+    void setupWatcher();      // наблюдение за файлом данных (изменения извне)
     // Записывает курсы в файл данных приложения; при ошибке возвращает false и причину
     bool saveData(QString *error = nullptr);
     // Диалоги выбора файла; пустая строка означает отмену. К имени добавляется расширение
@@ -127,6 +131,8 @@ private:
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
+    QFileSystemWatcher *m_watcher = nullptr;   // следит за файлом данных (ЛР10)
+    QDateTime m_lastSaveTime;                  // время последней НАШЕЙ записи файла
     QTimer *m_autosaveTimer = nullptr;   // одноразовый: перезапускается при каждом изменении
     QLabel *m_dataLabel = nullptr;       // источник данных в статус-баре
     ImportManager *m_importManager = nullptr;       // фоновый поток импорта (ЛР9)
