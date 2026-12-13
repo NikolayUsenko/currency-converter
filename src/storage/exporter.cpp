@@ -38,6 +38,35 @@ void Exporter::setError(QString *error, const QString &text)
         *error = text;
 }
 
+bool Exporter::exportCsv(const QString &path, const QList<Rate> &rates, QString *error)
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        setError(error, QStringLiteral("Не удалось открыть файл для записи: %1").arg(file.errorString()));
+        return false;
+    }
+
+    QByteArray buffer = (CsvFormat::HEADER + QLatin1Char('\n')).toUtf8();
+    for (const Rate &r : rates) {
+        // Разделитель и перевод строки в названии сломали бы структуру файла
+        QString name = r.name;
+        name.replace(CsvFormat::SEPARATOR, QLatin1Char(',')).replace(QLatin1Char('\n'), QLatin1Char(' '));
+        buffer += QStringLiteral("%1;%2;%3;%4\n")
+                      .arg(r.code, name, QString::number(r.value, 'g', 12), r.date.toString(Qt::ISODate))
+                      .toUtf8();
+    }
+    if (file.write(buffer) != buffer.size()) {
+        setError(error, QStringLiteral("Ошибка записи: %1").arg(file.errorString()));
+        return false;
+    }
+    if (!file.commit()) {
+        setError(error, QStringLiteral("Не удалось сохранить файл (место/права): %1")
+                            .arg(file.errorString()));
+        return false;
+    }
+    return true;
+}
+
 bool Exporter::generateSampleCsv(const QString &path, int rows, QString *error)
 {
     // Атомарная запись: при сбое старый файл остаётся целым
