@@ -3,6 +3,7 @@
 
 #include "chartwidget.h"
 #include "converterform.h"
+#include "fadedialog.h"
 #include "hotkeyfilter.h"
 #include "ratedelegate.h"
 #include "ratemodel.h"
@@ -381,6 +382,13 @@ void MainWindow::onDeleteRate()
 
 void MainWindow::onAbout()
 {
-    QMessageBox::about(this, tr("О программе"),
-                       tr("Конвертер валют v0.2\nКурсы ЦБ РФ.\nСквозной проект, Qt + C++17."));
+    // Диалог создаётся один раз и переиспользуется; показ и закрытие — через fade
+    if (!m_aboutDialog) {
+        m_aboutDialog = new FadeDialog(
+            tr("О программе"),
+            tr("<b>Конвертер валют v0.3</b><br>Курсы ЦБ РФ.<br>"
+               "Сквозной проект, Qt + C++17."),
+            this);
+    }
+    m_aboutDialog->showAnimated();
 }

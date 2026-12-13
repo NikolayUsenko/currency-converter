@@ -10,6 +10,7 @@
 class QAction;
 class ChartWidget;
 class ConverterForm;
+class FadeDialog;
 class NotificationWidget;
 class HotkeyFilter;
 class QDoubleSpinBox;
@@ -79,6 +80,7 @@ private:
 
     QTimer *m_ratesTimer = nullptr;
     NotificationWidget *m_notification = nullptr;   // тосты об операциях
+    FadeDialog *m_aboutDialog = nullptr;            // «О программе» с плавным появлением
     HotkeyFilter *m_hotkeyFilter = nullptr;   // Ctrl+F на уровне приложения (ЛР7)
 
     ConverterForm *m_converterForm = nullptr;   // форма конвертации (ЛР4)
