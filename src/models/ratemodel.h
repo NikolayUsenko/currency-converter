@@ -22,7 +22,8 @@ public:
         CodeRole = Qt::UserRole + 1,
         NameRole,
         ValueRole,
-        DateRole
+        DateRole,
+        SearchRole   // «код название» для фильтрации и поиска
     };
 
     explicit RateModel(QObject *parent = nullptr);

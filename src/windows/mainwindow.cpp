@@ -21,6 +21,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QToolBar>
@@ -116,6 +117,12 @@ void MainWindow::createCentralWidget()
     m_model = new RateModel(this);
     m_model->setRates(SampleData::rates());
 
+    // Прокси-модель фильтрует строки по роли SearchRole, не меняя сами данные
+    m_proxy = new QSortFilterProxyModel(this);
+    m_proxy->setSourceModel(m_model);
+    m_proxy->setFilterRole(RateModel::SearchRole);
+    m_proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
+
     // Слева форма конвертации, справа список курсов; граница двигается мышью
     auto *splitter = new QSplitter(Qt::Horizontal, this);
     auto *left = new QWidget;   // родителя назначит splitter при addWidget()
@@ -144,7 +151,7 @@ void MainWindow::createCentralWidget()
     });
     // Выбор исходной валюты в форме выделяет её в списке -> меняется график
     connect(m_converterForm, &ConverterForm::fromRowChanged, this, [this](int row) {
-        m_rateView->setCurrentIndex(m_model->index(row));
+        m_rateView->setCurrentIndex(m_proxy->mapFromSource(m_model->index(row)));
     });
     // Наведение на точку графика показывает значение в статус-баре
     connect(m_chart, &ChartWidget::pointHovered, this, [this](const QDate &date, double value) {
@@ -154,7 +161,15 @@ void MainWindow::createCentralWidget()
     connect(m_chart, &ChartWidget::hoverCleared, statusBar(), &QStatusBar::clearMessage);
 
     // Стартовое состояние: выделена исходная валюта формы
-    m_rateView->setCurrentIndex(m_model->index(m_model->indexOfCode(m_converterForm->fromCode())));
+    m_rateView->setCurrentIndex(m_proxy->mapFromSource(
+        m_model->index(m_model->indexOfCode(m_converterForm->fromCode()))));
+}
+
+// Строка модели-источника для текущего элемента списка (список показывает прокси)
+int MainWindow::currentRow() const
+{
+    const QModelIndex current = m_rateView->currentIndex();
+    return current.isValid() ? m_proxy->mapToSource(current).row() : -1;
 }
 
 // Панель со списком курсов: Model-View + делегат (ЛР5)
@@ -166,8 +181,13 @@ QWidget *MainWindow::createRatesPanel()
 
     layout->addWidget(new QLabel(tr("<b>Курсы валют</b>"), panel));
 
+    m_searchEdit = new QLineEdit(panel);
+    m_searchEdit->setPlaceholderText(tr("Поиск по коду или названию (Ctrl+F)"));
+    m_searchEdit->setClearButtonEnabled(true);
+    layout->addWidget(m_searchEdit);
+
     m_rateView = new QListView(panel);
-    m_rateView->setModel(m_model);
+    m_rateView->setModel(m_proxy);   // список показывает отфильтрованное представление
     m_rateView->setSelectionMode(QAbstractItemView::SingleSelection);
     m_rateView->setEditTriggers(QAbstractItemView::DoubleClicked);   // правка по двойному клику
     m_rateView->setItemDelegate(new RateDelegate(m_rateView));       // родитель = view
@@ -208,6 +228,8 @@ QWidget *MainWindow::createRatesPanel()
     // Доступность удаления зависит от текущей строки списка
     connect(m_rateView->selectionModel(), &QItemSelectionModel::currentChanged,
             this, &MainWindow::updateDeleteState);
+
+    connect(m_searchEdit, &QLineEdit::textChanged, this, &MainWindow::onSearchTextChanged);
 
     connect(m_addButton, &QPushButton::clicked, this, &MainWindow::onAddRate);
     connect(m_codeInput, &QLineEdit::returnPressed, this, &MainWindow::onAddRate);
@@ -253,7 +275,8 @@ void MainWindow::onAddRate()
     m_codeInput->clear();
     m_nameInput->clear();
     m_valueInput->setValue(1.0);
-    const QModelIndex added = m_model->index(m_model->rowCount() - 1);
+    m_searchEdit->clear();   // сбросить поиск, чтобы новая строка точно была видна
+    const QModelIndex added = m_proxy->mapFromSource(m_model->index(m_model->rowCount() - 1));
     m_rateView->setCurrentIndex(added);   // выделить и показать новую строку
     m_rateView->scrollTo(added);
     statusBar()->showMessage(tr("Добавлен курс %1").arg(code), STATUS_TIMEOUT_MS);
@@ -261,22 +284,34 @@ void MainWindow::onAddRate()
 
 void MainWindow::updateDeleteState()
 {
-    const QModelIndex current = m_rateView->currentIndex();
+    const int row = currentRow();
     // Рубль — базовая валюта: без него пересчёт теряет смысл, удалять его нельзя
-    const bool canDelete = current.isValid()
-            && m_model->rate(current.row()).code != Currency::BASE_CODE;
+    const bool canDelete = row >= 0 && m_model->rate(row).code != Currency::BASE_CODE;
     m_deleteAction->setEnabled(canDelete);
+}
+
+void MainWindow::onSearchTextChanged(const QString &text)
+{
+    m_proxy->setFilterFixedString(text.trimmed());   // фильтрация без учёта регистра
+    statusBar()->showMessage(text.trimmed().isEmpty()
+                                 ? tr("Поиск сброшен")
+                                 : tr("Найдено курсов: %1").arg(m_proxy->rowCount()),
+                             STATUS_TIMEOUT_MS);
 }
 
 void MainWindow::updateChart()
 {
-    const QModelIndex current = m_rateView->currentIndex();
-    if (!current.isValid()) {
+    // График следует за выбранной строкой списка, а без выделения — за исходной
+    // валютой формы (например, когда поиск скрыл выбранную строку)
+    int row = currentRow();
+    if (row < 0)
+        row = m_model->indexOfCode(m_converterForm->fromCode());
+    if (row < 0) {
         m_chart->clear();
         return;
     }
 
-    const Rate rate = m_model->rate(current.row());
+    const Rate rate = m_model->rate(row);
     if (rate.code == Currency::BASE_CODE) {   // у базовой валюты истории нет
         m_chart->setSeries(tr("%1 — базовая валюта").arg(rate.code), {});
         return;
@@ -287,11 +322,11 @@ void MainWindow::updateChart()
 
 void MainWindow::onDeleteRate()
 {
-    const QModelIndex current = m_rateView->currentIndex();
-    if (!current.isValid())
+    const int row = currentRow();
+    if (row < 0)
         return;
 
-    const Rate rate = m_model->rate(current.row());
+    const Rate rate = m_model->rate(row);
     if (rate.code == Currency::BASE_CODE) {
         statusBar()->showMessage(tr("Базовую валюту удалить нельзя"), STATUS_TIMEOUT_MS);
         return;
@@ -305,7 +340,7 @@ void MainWindow::onDeleteRate()
     if (answer != QMessageBox::Yes)
         return;
 
-    m_model->removeRow(current.row());   // view обновится сам по сигналам модели
+    m_model->removeRow(row);   // view обновится сам по сигналам модели
     updateDeleteState();
     statusBar()->showMessage(tr("Курс %1 удалён").arg(rate.code), STATUS_TIMEOUT_MS);
 }

@@ -11,6 +11,7 @@ class ConverterForm;
 class QDoubleSpinBox;
 class QLineEdit;
 class QListView;
+class QSortFilterProxyModel;
 class QPushButton;
 class RateModel;
 
@@ -34,6 +35,7 @@ private slots:
     void onDeleteRate();
     void updateDeleteState();
     void updateChart();
+    void onSearchTextChanged(const QString &text);
     void onAbout();
 
 private:
@@ -43,6 +45,7 @@ private:
     void createStatusBar();
     void createCentralWidget();
     QWidget *createRatesPanel();
+    int currentRow() const;   // строка ИСТОЧНИКА для текущего элемента списка или -1
 
     static constexpr int STATUS_TIMEOUT_MS = 3000;
     static constexpr int MIN_WIDTH = 640;
@@ -70,7 +73,9 @@ private:
     ConverterForm *m_converterForm = nullptr;   // форма конвертации (ЛР4)
     ChartWidget *m_chart = nullptr;             // график курса (ЛР6)
     RateModel *m_model = nullptr;      // единственный источник данных о курсах
+    QSortFilterProxyModel *m_proxy = nullptr;   // фильтр между моделью и списком
     QListView *m_rateView = nullptr;   // список курсов, привязанный к модели
+    QLineEdit *m_searchEdit = nullptr; // поиск по коду и названию (Ctrl+F)
     QLineEdit *m_codeInput = nullptr;
     QLineEdit *m_nameInput = nullptr;
     QDoubleSpinBox *m_valueInput = nullptr;

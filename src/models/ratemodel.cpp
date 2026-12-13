@@ -31,6 +31,8 @@ QVariant RateModel::data(const QModelIndex &index, int role) const
         return r.value;
     case DateRole:
         return r.date;
+    case SearchRole:
+        return r.code + QLatin1Char(' ') + r.name;
     default:
         return {};
     }
