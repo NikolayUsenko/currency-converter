@@ -2,6 +2,7 @@
 #define RATE_H
 
 #include <QDate>
+#include <QMetaType>
 #include <QString>
 
 namespace Currency {
@@ -21,6 +22,9 @@ struct Rate
     double value = 1.0;  // стоимость 1 единицы валюты в рублях
     QDate date;          // дата курса
 };
+
+// Нужно для передачи Rate в сигналах между потоками (queued connection)
+Q_DECLARE_METATYPE(Rate)
 
 /**
  * @brief Точка истории курса: значение на дату (для графика).

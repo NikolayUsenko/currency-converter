@@ -74,6 +74,7 @@ bool RateModel::removeRows(int row, int count, const QModelIndex &parent)
     beginRemoveRows(QModelIndex(), row, row + count - 1);
     for (int i = 0; i < count; ++i)
         m_rates.removeAt(row);
+    rebuildIndex();   // строки после удалённых сдвинулись
     endRemoveRows();
     qDebug() << "[MODEL] удалено строк:" << count << ", осталось:" << m_rates.size();
     return true;
@@ -81,12 +82,13 @@ bool RateModel::removeRows(int row, int count, const QModelIndex &parent)
 
 bool RateModel::addRate(const Rate &rate)
 {
-    if (rate.code.isEmpty() || rate.value <= 0.0 || indexOfCode(rate.code) >= 0)
+    if (rate.code.isEmpty() || rate.value <= 0.0 || m_rowByCode.contains(rate.code))
         return false;
 
     const int row = m_rates.size();
     beginInsertRows(QModelIndex(), row, row);
     m_rates.append(rate);
+    m_rowByCode.insert(rate.code, row);
     endInsertRows();
     qDebug() << "[MODEL] добавлен курс" << rate.code << rate.value;
     return true;
@@ -96,7 +98,65 @@ void RateModel::setRates(const QList<Rate> &rates)
 {
     beginResetModel();
     m_rates = rates;
+    rebuildIndex();
     endResetModel();
+}
+
+void RateModel::rebuildIndex()
+{
+    m_rowByCode.clear();
+    for (int i = 0; i < m_rates.size(); ++i)
+        m_rowByCode.insert(m_rates.at(i).code, i);
+}
+
+RateModel::UpsertResult RateModel::upsertRates(const QList<Rate> &rates)
+{
+    UpsertResult result;
+    QList<Rate> fresh;                 // новые коды в порядке появления
+    QHash<QString, int> freshIndex;    // код -> позиция в fresh (повторы внутри пакета)
+    int firstChanged = -1;
+    int lastChanged = -1;
+
+    for (Rate r : rates) {
+        r.code = r.code.trimmed().toUpper();   // "usd" и "USD" — одна и та же валюта
+        // Рубль всегда равен 1, мусорные строки не принимаем
+        if (r.code.isEmpty() || r.value <= 0.0 || r.code == Currency::BASE_CODE)
+            continue;
+
+        const int row = m_rowByCode.value(r.code, -1);
+        if (row >= 0) {
+            // Существующая валюта: последняя строка пакета побеждает
+            m_rates[row].value = r.value;
+            if (r.date.isValid())
+                m_rates[row].date = r.date;
+            if (!r.name.isEmpty() && r.name != r.code)
+                m_rates[row].name = r.name;
+            firstChanged = (firstChanged < 0) ? row : qMin(firstChanged, row);
+            lastChanged = qMax(lastChanged, row);
+            ++result.updated;
+        } else if (freshIndex.contains(r.code)) {
+            fresh[freshIndex.value(r.code)] = r;   // повтор нового кода внутри пакета
+            ++result.updated;
+        } else {
+            freshIndex.insert(r.code, fresh.size());
+            fresh.append(r);
+            ++result.added;
+        }
+    }
+
+    if (firstChanged >= 0)
+        emit dataChanged(index(firstChanged), index(lastChanged));
+
+    if (!fresh.isEmpty()) {
+        const int first = m_rates.size();
+        beginInsertRows(QModelIndex(), first, first + fresh.size() - 1);   // один сигнал на пакет
+        for (const Rate &r : fresh) {
+            m_rowByCode.insert(r.code, m_rates.size());
+            m_rates.append(r);
+        }
+        endInsertRows();
+    }
+    return result;
 }
 
 Rate RateModel::rate(int row) const
@@ -106,9 +166,5 @@ Rate RateModel::rate(int row) const
 
 int RateModel::indexOfCode(const QString &code) const
 {
-    for (int i = 0; i < m_rates.size(); ++i) {
-        if (m_rates.at(i).code == code)
-            return i;
-    }
-    return -1;
+    return m_rowByCode.value(code, -1);
 }
