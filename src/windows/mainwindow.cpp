@@ -13,6 +13,7 @@
 #include "spinner.h"
 
 #include <QAction>
+#include <QCloseEvent>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -525,6 +526,21 @@ void MainWindow::onGenerateSample()
         Exporter::generateSampleCsv(path, SAMPLE_ROWS, &error);
         return error;
     }));
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    if (m_importManager->isRunning()) {
+        const auto answer = QMessageBox::question(
+            this, tr("Выход"), tr("Идёт импорт файла. Прервать импорт и закрыть программу?"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes) {
+            event->ignore();   // окно остаётся жить, импорт продолжается
+            return;
+        }
+    }
+    m_importManager->shutdown();   // cancel -> quit -> wait: поток завершается корректно
+    event->accept();
 }
 
 void MainWindow::onAbout()

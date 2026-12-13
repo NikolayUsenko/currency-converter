@@ -16,6 +16,7 @@ class NotificationWidget;
 class HotkeyFilter;
 class ImportManager;
 class SpinnerWidget;
+class QCloseEvent;
 class QProgressBar;
 class QDoubleSpinBox;
 class QLineEdit;
@@ -36,6 +37,10 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+
+protected:
+    // Подтверждение выхода при идущем импорте: accept() закрывает, ignore() оставляет окно
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void onNew();
