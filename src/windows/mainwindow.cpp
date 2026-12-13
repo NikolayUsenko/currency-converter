@@ -6,6 +6,7 @@
 #include "fadedialog.h"
 #include "hotkeyfilter.h"
 #include "importmanager.h"
+#include "exporter.h"
 #include "ratedelegate.h"
 #include "ratemodel.h"
 #include "sampledata.h"
@@ -15,8 +16,10 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QProgressBar>
 #include <QStandardPaths>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QApplication>
 #include <QKeySequence>
 #include <QDate>
@@ -97,6 +100,9 @@ void MainWindow::createActions()
     m_importCsvAction = new QAction(tr("&CSV (в фоновом потоке)…"), this);
     connect(m_importCsvAction, &QAction::triggered, this, &MainWindow::onImportCsv);
 
+    m_generateAction = new QAction(tr("Создать &тестовый файл для импорта…"), this);
+    connect(m_generateAction, &QAction::triggered, this, &MainWindow::onGenerateSample);
+
     // Табуляция в тексте показывает подсказку сочетания, не назначая его
     m_findAction = new QAction(tr("&Найти курс\tCtrl+F"), this);
     connect(m_findAction, &QAction::triggered, this, &MainWindow::onFind);
@@ -113,6 +119,7 @@ void MainWindow::createMenus()
     fileMenu->addSeparator();
     QMenu *importMenu = fileMenu->addMenu(tr("&Импорт"));
     importMenu->addAction(m_importCsvAction);
+    fileMenu->addAction(m_generateAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_quitAction);
 
@@ -438,7 +445,9 @@ void MainWindow::setupImport()
 
 void MainWindow::onImportCsv()
 {
-    const QString startDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString startDir = (!m_lastSampleFile.isEmpty() && QFileInfo::exists(m_lastSampleFile))
+            ? m_lastSampleFile
+            : QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Импорт курсов из CSV"), startDir,
         tr("CSV (*.csv);;Все файлы (*)"));
@@ -485,6 +494,37 @@ void MainWindow::onImportCancelled()
     m_importSpinner->fadeOut();
     notify(tr("Импорт отменён, добавлено новых валют: %1").arg(m_importNewCurrencies),
            NotificationWidget::Kind::Warning);
+}
+
+void MainWindow::onGenerateSample()
+{
+    // Быстрая разовая задача: пул потоков через QtConcurrent::run.
+    // Лямбда работает в чужом потоке и GUI не трогает; результат забираем через watcher
+    const QString path = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                             .filePath(QStringLiteral("rates_big.csv"));
+    m_generateAction->setEnabled(false);
+    statusBar()->showMessage(tr("Создаётся тестовый файл…"));
+
+    auto *watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher, path] {
+        const QString error = watcher->result();
+        watcher->deleteLater();
+        m_generateAction->setEnabled(true);
+        if (!error.isEmpty()) {
+            QMessageBox::warning(this, tr("Ошибка"), error);
+            return;
+        }
+        m_lastSampleFile = path;
+        notify(tr("Тестовый файл создан: %1").arg(QFileInfo(path).fileName()));
+        statusBar()->showMessage(tr("Файл: %1 (%2 МБ)")
+                                     .arg(path)
+                                     .arg(QFileInfo(path).size() / 1024.0 / 1024.0, 0, 'f', 1));
+    });
+    watcher->setFuture(QtConcurrent::run([path]() -> QString {
+        QString error;
+        Exporter::generateSampleCsv(path, SAMPLE_ROWS, &error);
+        return error;
+    }));
 }
 
 void MainWindow::onAbout()

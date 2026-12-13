@@ -47,6 +47,7 @@ private slots:
     void onSearchTextChanged(const QString &text);
     void onFind();
     void onImportCsv();
+    void onGenerateSample();
     void onImportStarted();
     void onImportBatch(const QList<Rate> &rates);
     void onImportFinished(int parsedRows, int skippedRows, qint64 elapsedMs);
@@ -76,6 +77,7 @@ private:
     static constexpr int SPINNER_SIZE = 22;
     static constexpr int PROGRESS_WIDTH = 140;
     static constexpr int PROGRESS_HEIGHT = 14;
+    static constexpr int SAMPLE_ROWS = 250000;   // ~11 МБ тестового CSV
     static constexpr int HISTORY_DAYS = 30;
     static constexpr int CODE_LENGTH = 3;
     static constexpr int CODE_FIELD_WIDTH = 70;
@@ -91,6 +93,7 @@ private:
     QAction *m_deleteAction = nullptr;
     QAction *m_findAction = nullptr;
     QAction *m_importCsvAction = nullptr;
+    QAction *m_generateAction = nullptr;
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
@@ -99,6 +102,7 @@ private:
     SpinnerWidget *m_importSpinner = nullptr;
     QProgressBar *m_importProgress = nullptr;
     int m_importNewCurrencies = 0;                  // новых валют за текущий импорт
+    QString m_lastSampleFile;                       // последний созданный тестовый файл
     NotificationWidget *m_notification = nullptr;   // тосты об операциях
     FadeDialog *m_aboutDialog = nullptr;            // «О программе» с плавным появлением
     HotkeyFilter *m_hotkeyFilter = nullptr;   // Ctrl+F на уровне приложения (ЛР7)
