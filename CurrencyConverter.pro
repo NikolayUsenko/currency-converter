@@ -16,6 +16,7 @@ SOURCES += \
     src/models/ratemodel.cpp \
     src/widgets/adaptivefield.cpp \
     src/widgets/chartwidget.cpp \
+    src/widgets/numericfilter.cpp \
     src/windows/converterform.cpp \
     src/windows/mainwindow.cpp
 
@@ -27,6 +28,7 @@ HEADERS += \
     src/models/ratemodel.h \
     src/widgets/adaptivefield.h \
     src/widgets/chartwidget.h \
+    src/widgets/numericfilter.h \
     src/windows/converterform.h \
     src/windows/mainwindow.h
 
