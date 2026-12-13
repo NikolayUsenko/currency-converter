@@ -4,6 +4,7 @@
 #include <QWidget>
 
 class AdaptiveLineEdit;
+class NumericFilter;
 class QComboBox;
 class QFormLayout;
 class QLabel;
@@ -36,6 +37,9 @@ signals:
     // Исходная валюта изменилась (строка в модели курсов)
     void fromRowChanged(int row);
 
+    // Фильтр поля суммы заблокировал ввод (пробрасывается из NumericFilter)
+    void inputBlocked(const QString &reason);
+
 private slots:
     void recalculate();
     void swapCurrencies();
@@ -50,6 +54,7 @@ private:
 
     RateModel *m_model;                 // модель принадлежит MainWindow
     AdaptiveLineEdit *m_amount = nullptr;
+    NumericFilter *m_amountFilter = nullptr;   // перехват клавиш поля суммы (ЛР7)
     AdaptiveLineEdit *m_result = nullptr;
     QComboBox *m_from = nullptr;
     QComboBox *m_to = nullptr;

@@ -138,6 +138,10 @@ void MainWindow::createCentralWidget()
     connect(m_rateView->selectionModel(), &QItemSelectionModel::currentChanged,
             this, &MainWindow::updateChart);
     connect(m_model, &QAbstractItemModel::dataChanged, this, &MainWindow::updateChart);
+    // Причина блокировки ввода в поле суммы показывается в статус-баре
+    connect(m_converterForm, &ConverterForm::inputBlocked, this, [this](const QString &reason) {
+        statusBar()->showMessage(tr("Ввод заблокирован: %1").arg(reason), STATUS_TIMEOUT_MS);
+    });
     // Выбор исходной валюты в форме выделяет её в списке -> меняется график
     connect(m_converterForm, &ConverterForm::fromRowChanged, this, [this](int row) {
         m_rateView->setCurrentIndex(m_model->index(row));

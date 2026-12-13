@@ -2,6 +2,7 @@
 
 #include "adaptivefield.h"
 #include "converter.h"
+#include "numericfilter.h"
 #include "ratemodel.h"
 
 #include <QComboBox>
@@ -43,6 +44,12 @@ void ConverterForm::setupUi()
     m_amount->setValidator(new QRegularExpressionValidator(
         QRegularExpression(QStringLiteral("\\d{0,12}([.,]\\d{0,4})?")), m_amount));
     form->addRow(tr("&Сумма:"), m_amount);
+
+    // Фильтр событий даёт обратную связь («почему символ не вводится»),
+    // валидатор выше остаётся последней линией защиты
+    m_amountFilter = new NumericFilter(this);
+    m_amount->installEventFilter(m_amountFilter);
+    connect(m_amountFilter, &NumericFilter::inputBlocked, this, &ConverterForm::inputBlocked);
 
     // Валюты берутся прямо из модели курсов (данные в одном месте)
     m_from = new QComboBox(this);
