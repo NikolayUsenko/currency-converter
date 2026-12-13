@@ -14,6 +14,7 @@ SOURCES += \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
     src/storage/exporter.cpp \
+    src/storage/filestorage.cpp \
     src/threads/fileparser.cpp \
     src/threads/importmanager.cpp \
     src/models/ratemodel.cpp \
@@ -34,6 +35,7 @@ HEADERS += \
     src/models/ratedelegate.h \
     src/storage/csvformat.h \
     src/storage/exporter.h \
+    src/storage/filestorage.h \
     src/threads/fileparser.h \
     src/threads/importmanager.h \
     src/models/ratemodel.h \
