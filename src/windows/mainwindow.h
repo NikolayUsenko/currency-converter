@@ -5,9 +5,12 @@
 #include <QMainWindow>
 #include <QTimer>
 
+#include "notifications.h"
+
 class QAction;
 class ChartWidget;
 class ConverterForm;
+class NotificationWidget;
 class HotkeyFilter;
 class QDoubleSpinBox;
 class QLineEdit;
@@ -47,6 +50,8 @@ private:
     void createStatusBar();
     void createCentralWidget();
     QWidget *createRatesPanel();
+    // Всплывающее уведомление под панелью инструментов (анимация из ЛР8)
+    void notify(const QString &text, NotificationWidget::Kind kind = NotificationWidget::Kind::Info);
     int currentRow() const;   // строка ИСТОЧНИКА для текущего элемента списка или -1
 
     static constexpr int STATUS_TIMEOUT_MS = 3000;
@@ -55,6 +60,7 @@ private:
     static constexpr int START_WIDTH = 900;
     static constexpr int START_HEIGHT = 560;
     static constexpr int PANEL_MARGIN = 12;
+    static constexpr int NOTIFY_MARGIN = 8;
     static constexpr int HISTORY_DAYS = 30;
     static constexpr int CODE_LENGTH = 3;
     static constexpr int CODE_FIELD_WIDTH = 70;
@@ -72,6 +78,7 @@ private:
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
+    NotificationWidget *m_notification = nullptr;   // тосты об операциях
     HotkeyFilter *m_hotkeyFilter = nullptr;   // Ctrl+F на уровне приложения (ЛР7)
 
     ConverterForm *m_converterForm = nullptr;   // форма конвертации (ЛР4)

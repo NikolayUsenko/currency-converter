@@ -43,6 +43,9 @@ MainWindow::MainWindow(QWidget *parent)
     createStatusBar();
     createCentralWidget();
 
+    // Оверлей-уведомление живёт поверх окна и скрыто до первого показа
+    m_notification = new NotificationWidget(this);
+
     // Фильтр на qApp видит клавиши раньше всех и работает при любом фокусе.
     // У действия «Найти» нет собственного shortcut, чтобы Ctrl+F не сработал дважды
     m_hotkeyFilter = new HotkeyFilter(this);
@@ -250,6 +253,13 @@ QWidget *MainWindow::createRatesPanel()
     return panel;
 }
 
+void MainWindow::notify(const QString &text, NotificationWidget::Kind kind)
+{
+    // Верхняя граница центральной области: уведомление не закрывает меню и панель
+    const int top = centralWidget()->mapTo(this, QPoint(0, 0)).y() + NOTIFY_MARGIN;
+    m_notification->showAnimated(text, kind, top);
+}
+
 void MainWindow::onNew()
 {
     m_converterForm->reset();   // очистить сумму и вернуть фокус в поле ввода
@@ -292,7 +302,7 @@ void MainWindow::onAddRate()
     const QModelIndex added = m_proxy->mapFromSource(m_model->index(m_model->rowCount() - 1));
     m_rateView->setCurrentIndex(added);   // выделить и показать новую строку
     m_rateView->scrollTo(added);
-    statusBar()->showMessage(tr("Добавлен курс %1").arg(code), STATUS_TIMEOUT_MS);
+    notify(tr("Добавлен курс %1").arg(code));
 }
 
 void MainWindow::updateDeleteState()
@@ -366,7 +376,7 @@ void MainWindow::onDeleteRate()
 
     m_model->removeRow(row);   // view обновится сам по сигналам модели
     updateDeleteState();
-    statusBar()->showMessage(tr("Курс %1 удалён").arg(rate.code), STATUS_TIMEOUT_MS);
+    notify(tr("Курс %1 удалён").arg(rate.code));
 }
 
 void MainWindow::onAbout()
