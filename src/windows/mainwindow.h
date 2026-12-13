@@ -19,6 +19,7 @@ class SpinnerWidget;
 class QCloseEvent;
 class QProgressBar;
 class QDoubleSpinBox;
+class QLabel;
 class QLineEdit;
 class QListView;
 class QSortFilterProxyModel;
@@ -67,6 +68,9 @@ private:
     void createStatusBar();
     void createCentralWidget();
     void setupImport();   // менеджер фонового импорта и его сигналы
+    void loadInitialData();   // восстановить сохранённые курсы или взять тестовые
+    // Записывает курсы в файл данных приложения; при ошибке возвращает false и причину
+    bool saveData(QString *error = nullptr);
     QWidget *createRatesPanel();
     // Всплывающее уведомление под панелью инструментов (анимация из ЛР8)
     void notify(const QString &text, NotificationWidget::Kind kind = NotificationWidget::Kind::Info);
@@ -102,6 +106,7 @@ private:
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
+    QLabel *m_dataLabel = nullptr;       // источник данных в статус-баре
     ImportManager *m_importManager = nullptr;       // фоновый поток импорта (ЛР9)
     QWidget *m_importPanel = nullptr;               // спиннер + прогресс + отмена в статус-баре
     SpinnerWidget *m_importSpinner = nullptr;

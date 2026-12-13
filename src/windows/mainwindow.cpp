@@ -7,6 +7,7 @@
 #include "hotkeyfilter.h"
 #include "importmanager.h"
 #include "exporter.h"
+#include "filestorage.h"
 #include "ratedelegate.h"
 #include "ratemodel.h"
 #include "sampledata.h"
@@ -14,7 +15,9 @@
 
 #include <QAction>
 #include <QCloseEvent>
+#include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFutureWatcher>
@@ -145,8 +148,8 @@ void MainWindow::createToolBar()
 
 void MainWindow::createStatusBar()
 {
-    auto *info = new QLabel(tr("Курсы: тестовые данные"), this);
-    statusBar()->addPermanentWidget(info);
+    m_dataLabel = new QLabel(tr("Курсы: тестовые данные"), this);
+    statusBar()->addPermanentWidget(m_dataLabel);
 
     // Панель фонового импорта: появляется только пока идёт работа
     m_importPanel = new QWidget(this);
@@ -171,7 +174,7 @@ void MainWindow::createCentralWidget()
     // Модель создаётся с родителем this и наполняется тестовыми данными
     // (позже курсы будут грузиться из SQLite и API ЦБ)
     m_model = new RateModel(this);
-    m_model->setRates(SampleData::rates());
+    loadInitialData();
 
     // Прокси-модель фильтрует строки по роли SearchRole, не меняя сами данные
     m_proxy = new QSortFilterProxyModel(this);
@@ -226,6 +229,48 @@ int MainWindow::currentRow() const
 {
     const QModelIndex current = m_rateView->currentIndex();
     return current.isValid() ? m_proxy->mapToSource(current).row() : -1;
+}
+
+namespace {
+// Рубль обязан быть в списке: от него считаются все остальные курсы
+void ensureBaseCurrency(QList<Rate> *rates)
+{
+    for (const Rate &r : *rates) {
+        if (r.code == Currency::BASE_CODE)
+            return;
+    }
+    rates->prepend({Currency::BASE_CODE, QStringLiteral("Российский рубль"), 1.0, QDate::currentDate()});
+}
+}
+
+void MainWindow::loadInitialData()
+{
+    const QString path = FileStorage::defaultJsonPath();
+    if (QFile::exists(path)) {
+        QList<Rate> rates;
+        QString error;
+        if (FileStorage::loadJson(path, &rates, &error)) {
+            ensureBaseCurrency(&rates);
+            m_model->setRates(rates);
+            m_dataLabel->setText(tr("Курсы: сохранённые (%1)").arg(rates.size()));
+            qDebug() << "[STORAGE] восстановлено курсов:" << rates.size() << "из" << path;
+            return;
+        }
+        // Повреждённый файл сохраняем рядом, иначе автосохранение его затрёт
+        qWarning() << "[STORAGE] не удалось прочитать" << path << ":" << error;
+        QFile::remove(path + QStringLiteral(".bad"));
+        QFile::copy(path, path + QStringLiteral(".bad"));
+        QTimer::singleShot(0, this, [this, error] {
+            notify(tr("Сохранённые данные не прочитаны (%1), загружены тестовые").arg(error),
+                   NotificationWidget::Kind::Warning);
+        });
+    }
+    m_model->setRates(SampleData::rates());   // первый запуск или повреждённый файл
+}
+
+bool MainWindow::saveData(QString *error)
+{
+    return FileStorage::saveJson(FileStorage::defaultJsonPath(), m_model->rates(), error);
 }
 
 // Панель со списком курсов: Model-View + делегат (ЛР5)
