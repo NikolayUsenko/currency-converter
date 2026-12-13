@@ -1,4 +1,4 @@
-QT += widgets
+QT += widgets concurrent
 
 CONFIG += c++17
 
@@ -13,6 +13,7 @@ SOURCES += \
     src/core/converter.cpp \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
+    src/storage/exporter.cpp \
     src/threads/fileparser.cpp \
     src/threads/importmanager.cpp \
     src/models/ratemodel.cpp \
@@ -32,6 +33,7 @@ HEADERS += \
     src/core/sampledata.h \
     src/models/ratedelegate.h \
     src/storage/csvformat.h \
+    src/storage/exporter.h \
     src/threads/fileparser.h \
     src/threads/importmanager.h \
     src/models/ratemodel.h \
