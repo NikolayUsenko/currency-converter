@@ -17,6 +17,7 @@ SOURCES += \
     src/widgets/adaptivefield.cpp \
     src/widgets/chartwidget.cpp \
     src/widgets/hotkeyfilter.cpp \
+    src/widgets/fadedialog.cpp \
     src/widgets/notifications.cpp \
     src/widgets/numericfilter.cpp \
     src/widgets/spinner.cpp \
@@ -32,6 +33,7 @@ HEADERS += \
     src/widgets/adaptivefield.h \
     src/widgets/chartwidget.h \
     src/widgets/hotkeyfilter.h \
+    src/widgets/fadedialog.h \
     src/widgets/notifications.h \
     src/widgets/numericfilter.h \
     src/widgets/spinner.h \
