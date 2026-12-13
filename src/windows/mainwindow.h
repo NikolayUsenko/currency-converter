@@ -52,6 +52,7 @@ private slots:
     void updateChart();
     void onSearchTextChanged(const QString &text);
     void onFind();
+    void onSave();
     void onImportCsv();
     void onGenerateSample();
     void onImportStarted();
@@ -102,6 +103,7 @@ private:
     QAction *m_quitAction = nullptr;
     QAction *m_refreshAction = nullptr;
     QAction *m_deleteAction = nullptr;
+    QAction *m_saveAction = nullptr;
     QAction *m_findAction = nullptr;
     QAction *m_importCsvAction = nullptr;
     QAction *m_generateAction = nullptr;

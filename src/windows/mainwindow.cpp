@@ -88,7 +88,14 @@ void MainWindow::createActions()
     // Родитель this => действия удалятся вместе с окном
     m_newAction = new QAction(tr("&Новая конвертация"), this);
     m_newAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+N")));
+    // Контекст приложения: сочетание работает при любом фокусе (аналог QShortcut из ЛР7)
+    m_newAction->setShortcutContext(Qt::ApplicationShortcut);
     connect(m_newAction, &QAction::triggered, this, &MainWindow::onNew);
+
+    m_saveAction = new QAction(tr("&Сохранить"), this);
+    m_saveAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+S")));
+    m_saveAction->setShortcutContext(Qt::ApplicationShortcut);
+    connect(m_saveAction, &QAction::triggered, this, &MainWindow::onSave);
 
     m_quitAction = new QAction(tr("&Выход"), this);
     connect(m_quitAction, &QAction::triggered, this, &QWidget::close);
@@ -121,6 +128,7 @@ void MainWindow::createMenus()
     // menuBar()->addMenu() создаёт меню с родителем menuBar
     QMenu *fileMenu = menuBar()->addMenu(tr("&Файл"));
     fileMenu->addAction(m_newAction);
+    fileMenu->addAction(m_saveAction);
     fileMenu->addSeparator();
     QMenu *importMenu = fileMenu->addMenu(tr("&Импорт"));
     importMenu->addAction(m_importCsvAction);
@@ -143,6 +151,7 @@ void MainWindow::createToolBar()
     QToolBar *toolBar = addToolBar(tr("Основная"));
     toolBar->setObjectName("MainToolBar");
     toolBar->addAction(m_newAction);
+    toolBar->addAction(m_saveAction);
     toolBar->addAction(m_refreshAction);
     toolBar->addAction(m_deleteAction);
 }
@@ -431,6 +440,16 @@ void MainWindow::onSearchTextChanged(const QString &text)
                              STATUS_TIMEOUT_MS);
 }
 
+void MainWindow::onSave()
+{
+    m_autosaveTimer->stop();   // отложенное сохранение больше не нужно
+    QString error;
+    if (saveData(&error))
+        notify(tr("Данные сохранены"));
+    else
+        notify(tr("Не удалось сохранить данные: %1").arg(error), NotificationWidget::Kind::Warning);
+}
+
 void MainWindow::onFind()
 {
     // Пока открыт модальный диалог, фокус в окне менять нельзя
@@ -608,6 +627,20 @@ void MainWindow::closeEvent(QCloseEvent *event)
             return;
         }
     }
+    // Последнее сохранение перед выходом; при ошибке пользователь решает сам
+    m_autosaveTimer->stop();
+    QString error;
+    if (!saveData(&error)) {
+        const auto answer = QMessageBox::question(
+            this, tr("Выход"),
+            tr("Не удалось сохранить данные:\n%1\n\nЗакрыть программу без сохранения?").arg(error),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes) {
+            event->ignore();   // остаёмся в программе, чтобы можно было исправить причину
+            return;
+        }
+    }
+    // Поток останавливаем только когда выход решён окончательно
     m_importManager->shutdown();   // cancel -> quit -> wait: поток завершается корректно
     event->accept();
 }
