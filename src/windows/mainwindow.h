@@ -69,6 +69,7 @@ private:
     void createCentralWidget();
     void setupImport();   // менеджер фонового импорта и его сигналы
     void loadInitialData();   // восстановить сохранённые курсы или взять тестовые
+    void setupAutosave();     // отложенное автосохранение при изменении модели
     // Записывает курсы в файл данных приложения; при ошибке возвращает false и причину
     bool saveData(QString *error = nullptr);
     QWidget *createRatesPanel();
@@ -83,6 +84,7 @@ private:
     static constexpr int START_HEIGHT = 560;
     static constexpr int PANEL_MARGIN = 12;
     static constexpr int NOTIFY_MARGIN = 8;
+    static constexpr int AUTOSAVE_DELAY_MS = 1500;   // пауза после последнего изменения
     static constexpr int SPINNER_SIZE = 22;
     static constexpr int PROGRESS_WIDTH = 140;
     static constexpr int PROGRESS_HEIGHT = 14;
@@ -106,6 +108,7 @@ private:
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
+    QTimer *m_autosaveTimer = nullptr;   // одноразовый: перезапускается при каждом изменении
     QLabel *m_dataLabel = nullptr;       // источник данных в статус-баре
     ImportManager *m_importManager = nullptr;       // фоновый поток импорта (ЛР9)
     QWidget *m_importPanel = nullptr;               // спиннер + прогресс + отмена в статус-баре

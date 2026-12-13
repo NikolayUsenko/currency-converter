@@ -59,6 +59,7 @@ MainWindow::MainWindow(QWidget *parent)
     createCentralWidget();
 
     setupImport();
+    setupAutosave();
 
     // Оверлей-уведомление живёт поверх окна и скрыто до первого показа
     m_notification = new NotificationWidget(this);
@@ -271,6 +272,29 @@ void MainWindow::loadInitialData()
 bool MainWindow::saveData(QString *error)
 {
     return FileStorage::saveJson(FileStorage::defaultJsonPath(), m_model->rates(), error);
+}
+
+void MainWindow::setupAutosave()
+{
+    // Одноразовый таймер перезапускается при каждом изменении: сохранение происходит
+    // один раз после серии правок (например, после пакетного импорта), а не на каждую
+    m_autosaveTimer = new QTimer(this);
+    m_autosaveTimer->setSingleShot(true);
+    m_autosaveTimer->setInterval(AUTOSAVE_DELAY_MS);
+    connect(m_autosaveTimer, &QTimer::timeout, this, [this] {
+        QString error;
+        if (saveData(&error))
+            statusBar()->showMessage(tr("Данные сохранены автоматически"), STATUS_TIMEOUT_MS);
+        else
+            notify(tr("Автосохранение не удалось: %1").arg(error), NotificationWidget::Kind::Warning);
+    });
+
+    // Любое изменение модели запускает отсчёт заново
+    auto schedule = [this] { m_autosaveTimer->start(); };
+    connect(m_model, &QAbstractItemModel::rowsInserted, this, schedule);
+    connect(m_model, &QAbstractItemModel::rowsRemoved, this, schedule);
+    connect(m_model, &QAbstractItemModel::dataChanged, this, schedule);
+    connect(m_model, &QAbstractItemModel::modelReset, this, schedule);
 }
 
 // Панель со списком курсов: Model-View + делегат (ЛР5)
