@@ -45,8 +45,9 @@ public:
 
     bool isBusy() const { return m_reply != nullptr; }
 
-    // Загружает актуальные курсы
-    void fetch();
+    // Загружает актуальные курсы и, если historyDays > 0, цепочкой запросов по ссылке
+    // «предыдущий день» — историю за указанное число календарных дней
+    void fetch(int historyDays = 0);
     void cancel();
 
     // Разбор тела ответа вынесен в статический метод: его можно проверять без сети
@@ -55,6 +56,7 @@ public:
 signals:
     void started();
     void snapshotReady(const DailySnapshot &snapshot);   // курсы одного дня
+    void progressChanged(int loadedDays, int estimatedDays);
     void finished();
     void failed(const QString &message);
     void cancelled();
@@ -64,6 +66,8 @@ private slots:
 
 private:
     void request(const QUrl &url);
+    // Ссылка на предыдущий день: приводится к адресу того же сервера, иначе пустой QUrl
+    QUrl resolvePrevious(const QString &link) const;
     QString describeNetworkError(QNetworkReply *reply) const;
 
     static constexpr int TIMEOUT_MS = 15000;
@@ -73,6 +77,9 @@ private:
     QPointer<QNetworkReply> m_reply;   // QPointer: ответ может быть удалён раньше нас
     QUrl m_dailyUrl;
     bool m_abortRequested = false;     // отличает нашу отмену от таймаута
+    QDate m_cutoff;                    // история загружается не глубже этой даты
+    int m_loaded = 0;                  // сколько дней уже получено
+    int m_estimated = 1;               // ожидаемое число дней (для прогресса)
 };
 
 Q_DECLARE_METATYPE(DailySnapshot)

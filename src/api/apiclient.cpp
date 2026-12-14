@@ -21,12 +21,29 @@ QUrl ApiClient::defaultDailyUrl()
     return QUrl(QStringLiteral("https://www.cbr-xml-daily.ru/daily_json.js"));
 }
 
-void ApiClient::fetch()
+void ApiClient::fetch(int historyDays)
 {
     if (m_reply)
         cancel();   // новый запрос заменяет прежний
+    m_loaded = 0;
+    m_cutoff = QDate::currentDate().addDays(-qMax(0, historyDays));
+    // ЦБ публикует курсы по рабочим дням: в неделе примерно 5 из 7 дней
+    m_estimated = historyDays > 0 ? qMax(2, historyDays * 5 / 7 + 1) : 1;
     emit started();
     request(m_dailyUrl);
+}
+
+QUrl ApiClient::resolvePrevious(const QString &link) const
+{
+    if (link.trimmed().isEmpty())
+        return QUrl();
+    // resolved() обрабатывает и относительные ссылки, и вид «//хост/путь»
+    QUrl url = m_dailyUrl.resolved(QUrl(link.trimmed()));
+    // Ссылка из ответа сервера не должна уводить на чужой хост или понижать протокол
+    if (!url.isValid() || url.host() != m_dailyUrl.host()
+        || url.port(-1) != m_dailyUrl.port(-1) || url.scheme() != m_dailyUrl.scheme())
+        return QUrl();
+    return url;
 }
 
 void ApiClient::request(const QUrl &url)
@@ -88,38 +105,54 @@ void ApiClient::onReplyFinished()
         emit cancelled();
         return;
     }
+    // Сообщение о сбое звена цепочки: часть истории к этому моменту уже получена
+    const auto report = [this](const QString &text) {
+        emit failed(m_loaded > 0 ? tr("История загружена частично (%1 дн.): %2").arg(m_loaded).arg(text)
+                                 : text);
+    };
+
     // Уровень 1: сеть (нет связи, DNS, таймаут, TLS)
     if (reply->error() != QNetworkReply::NoError
         && reply->error() != QNetworkReply::ProtocolInvalidOperationError) {
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         // Если сервер всё же ответил (4xx/5xx), отдельное сообщение о коде ниже
         if (status == 0) {
-            emit failed(describeNetworkError(reply));
+            report(describeNetworkError(reply));
             return;
         }
     }
     // Уровень 2: протокол — сервер ответил, но не 200
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (status != 200) {
-        emit failed(tr("Сервер вернул код %1 %2")
-                        .arg(status)
-                        .arg(reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString()));
+        report(tr("Сервер вернул код %1 %2")
+                   .arg(status)
+                   .arg(reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString()));
         return;
     }
     // Уровень 3: тело ответа
     const QByteArray body = reply->read(MAX_BODY_BYTES + 1);
     if (body.size() > MAX_BODY_BYTES) {
-        emit failed(tr("Ответ сервера слишком большой"));
+        report(tr("Ответ сервера слишком большой"));
         return;
     }
     DailySnapshot snapshot;
     QString error;
     if (!parseDaily(body, &snapshot, &error)) {
-        emit failed(error);
+        report(error);
         return;
     }
     qDebug() << "[API] получено валют:" << snapshot.rates.size() << "на" << snapshot.date;
+    ++m_loaded;
     emit snapshotReady(snapshot);
+    emit progressChanged(qMin(m_loaded, m_estimated), m_estimated);
+
+    // Цепочка: следующий запрос стартует из обработчика предыдущего ответа,
+    // пока не достигнута глубина истории и сервер указывает предыдущий день
+    const QUrl next = resolvePrevious(snapshot.previousUrl);
+    if (next.isValid() && snapshot.date > m_cutoff) {
+        request(next);
+        return;
+    }
     emit finished();
 }
 
