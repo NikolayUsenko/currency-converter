@@ -14,6 +14,7 @@ SOURCES += \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
     src/network/protocol.cpp \
+    src/network/udpsync.cpp \
     src/storage/dbmanager.cpp \
     src/storage/exporter.cpp \
     src/storage/filestorage.cpp \
@@ -37,6 +38,7 @@ HEADERS += \
     src/core/sampledata.h \
     src/models/ratedelegate.h \
     src/network/protocol.h \
+    src/network/udpsync.h \
     src/core/conversionrecord.h \
     src/storage/csvformat.h \
     src/storage/dbmanager.h \
