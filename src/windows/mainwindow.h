@@ -3,6 +3,7 @@
 #define MAINWINDOW_H
 
 #include <QDateTime>
+#include <memory>
 #include <QMainWindow>
 #include <QTimer>
 
@@ -12,6 +13,7 @@
 class QAction;
 class ChartWidget;
 class ConverterForm;
+class DbManager;
 class FadeDialog;
 class NotificationWidget;
 class HotkeyFilter;
@@ -40,6 +42,7 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+    ~MainWindow() override;   // определён в .cpp: DbManager в заголовке неполный тип
 
 protected:
     // Подтверждение выхода при идущем импорте: accept() закрывает, ignore() оставляет окно
@@ -77,7 +80,10 @@ private:
     void createStatusBar();
     void createCentralWidget();
     void setupImport();   // менеджер фонового импорта и его сигналы
-    void loadInitialData();   // восстановить сохранённые курсы или взять тестовые
+    void loadInitialData();   // курсы из SQLite (или из файла, если база недоступна)
+    bool loadFromJsonFile();  // файл данных прежних версий; true — загружен
+    QString dataFilePath() const;     // файл, за которым следит watcher
+    QDateTime lastOwnWrite() const;   // время нашей последней записи в него
     void setupAutosave();     // отложенное автосохранение при изменении модели
     void setupWatcher();      // наблюдение за файлом данных (изменения извне)
     // Записывает курсы в файл данных приложения; при ошибке возвращает false и причину
@@ -131,6 +137,7 @@ private:
     QAction *m_aboutAction = nullptr;
 
     QTimer *m_ratesTimer = nullptr;
+    std::unique_ptr<DbManager> m_db;           // база SQLite (ЛР11); пуста, если открыть не удалось
     QFileSystemWatcher *m_watcher = nullptr;   // следит за файлом данных (ЛР10)
     QDateTime m_lastSaveTime;                  // время последней НАШЕЙ записи файла
     QTimer *m_autosaveTimer = nullptr;   // одноразовый: перезапускается при каждом изменении

@@ -3,6 +3,7 @@
 
 #include "chartwidget.h"
 #include "converterform.h"
+#include "dbmanager.h"
 #include "fadedialog.h"
 #include "hotkeyfilter.h"
 #include "importmanager.h"
@@ -84,6 +85,8 @@ MainWindow::MainWindow(QWidget *parent)
     // Запуск таймера
     m_ratesTimer->start();
 }
+
+MainWindow::~MainWindow() = default;
 
 void MainWindow::createActions()
 {
@@ -274,32 +277,96 @@ void ensureBaseCurrency(QList<Rate> *rates)
 }
 }
 
-void MainWindow::loadInitialData()
+// Читает файл данных прежних версий (JSON); true — курсы загружены в модель
+bool MainWindow::loadFromJsonFile()
 {
     const QString path = FileStorage::defaultJsonPath();
-    if (QFile::exists(path)) {
-        QList<Rate> rates;
-        QString error;
-        if (FileStorage::loadJson(path, &rates, &error)) {
-            ensureBaseCurrency(&rates);
-            m_model->setRates(rates);
-            qDebug() << "[STORAGE] восстановлено курсов:" << rates.size() << "из" << path;
-            return;
-        }
-        // Повреждённый файл сохраняем рядом, иначе автосохранение его затрёт
-        qWarning() << "[STORAGE] не удалось прочитать" << path << ":" << error;
-        QFile::remove(path + QStringLiteral(".bad"));
-        QFile::copy(path, path + QStringLiteral(".bad"));
-        QTimer::singleShot(0, this, [this, error] {
-            notify(tr("Сохранённые данные не прочитаны (%1), загружены тестовые").arg(error),
+    if (!QFile::exists(path))
+        return false;
+
+    QList<Rate> rates;
+    QString error;
+    if (FileStorage::loadJson(path, &rates, &error)) {
+        ensureBaseCurrency(&rates);
+        m_model->setRates(rates);
+        qDebug() << "[STORAGE] восстановлено курсов:" << rates.size() << "из" << path;
+        return true;
+    }
+    // Повреждённый файл сохраняем рядом, иначе автосохранение его затрёт
+    qWarning() << "[STORAGE] не удалось прочитать" << path << ":" << error;
+    QFile::remove(path + QStringLiteral(".bad"));
+    QFile::copy(path, path + QStringLiteral(".bad"));
+    QTimer::singleShot(0, this, [this, error] {
+        notify(tr("Сохранённые данные не прочитаны (%1)").arg(error),
+               NotificationWidget::Kind::Warning);
+    });
+    return false;
+}
+
+void MainWindow::loadInitialData()
+{
+    m_db = std::make_unique<DbManager>();
+    QString dbError;
+    if (!m_db->open(&dbError) || !m_db->ensureSchema(&dbError)) {
+        // База недоступна (права, диск, драйвер): приложение не падает, а работает
+        // с файлом данных, как в предыдущих версиях
+        qWarning().noquote() << "[DB]" << dbError;
+        m_db.reset();
+        QTimer::singleShot(0, this, [this] {
+            notify(tr("База данных недоступна, курсы хранятся в файле JSON"),
                    NotificationWidget::Kind::Warning);
         });
+        if (!loadFromJsonFile())
+            m_model->setRates(SampleData::rates());
+        return;
     }
-    m_model->setRates(SampleData::rates());   // первый запуск или повреждённый файл
+
+    QList<Rate> rates;
+    QString error;
+    if (m_db->loadRates(&rates, &error) && !rates.isEmpty()) {
+        ensureBaseCurrency(&rates);
+        m_model->setRates(rates);
+        qDebug() << "[DB] восстановлено курсов:" << rates.size();
+        return;
+    }
+    if (!error.isEmpty())
+        qWarning().noquote() << "[DB]" << error;
+
+    // База пуста: переносим данные из файла прежних версий, если он есть
+    if (loadFromJsonFile()) {
+        if (m_db->replaceRates(m_model->rates(), &error)) {
+            const QString legacy = FileStorage::defaultJsonPath();
+            QFile::remove(legacy + QStringLiteral(".migrated"));
+            QFile::rename(legacy, legacy + QStringLiteral(".migrated"));   // файл больше не нужен
+            QTimer::singleShot(0, this, [this] {
+                notify(tr("Данные перенесены из файла JSON в базу SQLite"));
+            });
+        }
+        return;
+    }
+
+    // Первый запуск: стартовый набор записываем в базу
+    m_model->setRates(SampleData::rates());
+    m_db->replaceRates(m_model->rates(), &error);
+}
+
+QString MainWindow::dataFilePath() const
+{
+    return m_db ? m_db->path() : FileStorage::defaultJsonPath();
+}
+
+QDateTime MainWindow::lastOwnWrite() const
+{
+    return m_db ? m_db->lastWriteTime() : m_lastSaveTime;
 }
 
 bool MainWindow::saveData(QString *error)
 {
+    if (m_db) {
+        // Все курсы одной транзакцией: либо записаны целиком, либо остаётся прежний набор
+        return m_db->replaceRates(m_model->rates(), error);
+    }
+
     const QString path = FileStorage::defaultJsonPath();
     if (!FileStorage::saveJson(path, m_model->rates(), error))
         return false;
@@ -315,9 +382,10 @@ bool MainWindow::saveData(QString *error)
 void MainWindow::setupWatcher()
 {
     m_watcher = new QFileSystemWatcher(this);
-    const QString path = FileStorage::defaultJsonPath();
+    const QString path = dataFilePath();
     if (QFile::exists(path)) {
-        m_lastSaveTime = QFileInfo(path).lastModified();
+        if (!m_db)
+            m_lastSaveTime = QFileInfo(path).lastModified();
         m_watcher->addPath(path);
     }
     connect(m_watcher, &QFileSystemWatcher::fileChanged, this, &MainWindow::onDataFileChanged);
@@ -330,7 +398,7 @@ void MainWindow::onDataFileChanged(const QString &path)
         // После замены файла наблюдение могло слететь: восстанавливаем
         if (!m_watcher->files().contains(path))
             m_watcher->addPath(path);
-        if (info.lastModified() == m_lastSaveTime)
+        if (info.lastModified() == lastOwnWrite())
             return;   // это наша собственная запись, пугать пользователя не нужно
         notify(tr("Файл данных изменён другой программой. При следующем сохранении он будет перезаписан"),
                NotificationWidget::Kind::Warning);
