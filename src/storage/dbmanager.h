@@ -2,6 +2,7 @@
 #define DBMANAGER_H
 
 #include <QDateTime>
+#include <functional>
 #include <QList>
 #include <QSqlDatabase>
 #include <QString>
@@ -36,6 +37,28 @@ public:
     QString path() const { return m_path; }
     bool isOpen() const;
 
+    // --- Курсы -----------------------------------------------------------
+    int rateCount() const;   // -1 при ошибке запроса
+    bool loadRates(QList<Rate> *rates, QString *error = nullptr) const;
+    // Заменяет все курсы одной транзакцией: либо новый набор целиком, либо прежний
+    bool replaceRates(const QList<Rate> &rates, QString *error = nullptr);
+
+    // --- История -----------------------------------------------------------
+    // Записывает курсы одного дня (существующие пары код+дата перезаписываются)
+    bool saveSnapshot(const QDate &date, const QList<Rate> &rates, QString *error = nullptr);
+    // Точки истории валюты за последние days дней по возрастанию даты
+    QList<RatePoint> history(const QString &code, int days) const;
+
+    // --- Журнал конвертаций -----------------------------------------------
+    bool addConversions(const QList<ConversionRecord> &records, QString *error = nullptr);
+    bool loadConversions(QList<ConversionRecord> *records, QString *error = nullptr) const;
+    int conversionCount() const;
+    bool clearConversions(QString *error = nullptr);
+
+    // Время изменения файла базы сразу после нашей последней записи:
+    // по нему отличают собственные изменения от чужих
+    QDateTime lastWriteTime() const { return m_lastWrite; }
+
     static QString defaultPath();
     static QString fallbackPath();
 
@@ -44,6 +67,12 @@ private:
     static void setError(QString *error, const QString &text);
     bool openAt(const QString &path, QString *reason);
 
+    void noteWrite();                // запомнить mtime файла после успешной записи
+    // Выполняет пакет записей в транзакции; при любой ошибке откатывает всё
+    bool runBatch(const QString &sql, int count,
+                  const std::function<void(QSqlQuery &, int)> &bind, QString *error);
+
+    QDateTime m_lastWrite;
     QString m_name;   // имя соединения, а не сам объект подключения
     QString m_path;
 };
