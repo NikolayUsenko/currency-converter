@@ -21,6 +21,7 @@ class HotkeyFilter;
 class ImportManager;
 class SpinnerWidget;
 class QCloseEvent;
+class RateSync;
 class QFileSystemWatcher;
 class QProgressBar;
 class QDoubleSpinBox;
@@ -60,6 +61,11 @@ private slots:
     void onFind();
     void onConversionLogged(const ConversionRecord &record);
     void onShowJournal();
+    void onToggleSync(bool enabled);
+    void onDiscoverPeers();
+    void onConnectPeer();
+    void onSendAllRates();
+    void updateSyncStatus();
     void onSave();
     void onDataFileChanged(const QString &path);
     void onImportCsv();
@@ -88,6 +94,7 @@ private:
     QString dataFilePath() const;     // файл, за которым следит watcher
     QDateTime lastOwnWrite() const;   // время нашей последней записи в него
     void setupAutosave();     // отложенное автосохранение при изменении модели
+    void setupSync();         // сетевая синхронизация курсов (выключена до включения в меню)
     void setupWatcher();      // наблюдение за файлом данных (изменения извне)
     // Записывает курсы в файл данных приложения; при ошибке возвращает false и причину
     bool saveData(QString *error = nullptr);
@@ -131,6 +138,10 @@ private:
     QAction *m_saveAction = nullptr;
     QAction *m_findAction = nullptr;
     QAction *m_journalAction = nullptr;
+    QAction *m_syncAction = nullptr;
+    QAction *m_discoverAction = nullptr;
+    QAction *m_connectAction = nullptr;
+    QAction *m_sendAllAction = nullptr;
     QAction *m_importCsvAction = nullptr;
     QAction *m_importJsonAction = nullptr;
     QAction *m_importBinaryAction = nullptr;
@@ -146,6 +157,8 @@ private:
     QDateTime m_lastSaveTime;                  // время последней НАШЕЙ записи файла
     QTimer *m_autosaveTimer = nullptr;   // одноразовый: перезапускается при каждом изменении
     QLabel *m_dataLabel = nullptr;       // источник данных в статус-баре
+    QLabel *m_syncLabel = nullptr;       // состояние синхронизации между экземплярами
+    RateSync *m_sync = nullptr;          // синхронизация курсов по UDP (ЛР12)
     ImportManager *m_importManager = nullptr;       // фоновый поток импорта (ЛР9)
     QWidget *m_importPanel = nullptr;               // спиннер + прогресс + отмена в статус-баре
     SpinnerWidget *m_importSpinner = nullptr;

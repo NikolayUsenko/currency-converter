@@ -12,6 +12,7 @@
 #include "filestorage.h"
 #include "ratedelegate.h"
 #include "ratemodel.h"
+#include "ratesync.h"
 #include "sampledata.h"
 #include "spinner.h"
 
@@ -23,6 +24,9 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QHostAddress>
+#include <QHostInfo>
+#include <QInputDialog>
 #include <QFutureWatcher>
 #include <QProgressBar>
 #include <QStandardPaths>
@@ -42,6 +46,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QSortFilterProxyModel>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QToolBar>
@@ -63,6 +68,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setupImport();
     setupAutosave();
+    setupSync();
     setupWatcher();
 
     // Оверлей-уведомление живёт поверх окна и скрыто до первого показа
@@ -106,6 +112,16 @@ void MainWindow::createActions()
     m_journalAction = new QAction(tr("&Журнал конвертаций…"), this);
     m_journalAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+J")));
     connect(m_journalAction, &QAction::triggered, this, &MainWindow::onShowJournal);
+
+    m_syncAction = new QAction(tr("&Синхронизация между экземплярами"), this);
+    m_syncAction->setCheckable(true);   // переключатель «включена / выключена»
+    connect(m_syncAction, &QAction::toggled, this, &MainWindow::onToggleSync);
+    m_discoverAction = new QAction(tr("&Найти узлы в сети"), this);
+    connect(m_discoverAction, &QAction::triggered, this, &MainWindow::onDiscoverPeers);
+    m_connectAction = new QAction(tr("&Подключиться к узлу…"), this);
+    connect(m_connectAction, &QAction::triggered, this, &MainWindow::onConnectPeer);
+    m_sendAllAction = new QAction(tr("&Отправить курсы узлам"), this);
+    connect(m_sendAllAction, &QAction::triggered, this, &MainWindow::onSendAllRates);
 
     m_quitAction = new QAction(tr("&Выход"), this);
     connect(m_quitAction, &QAction::triggered, this, &QWidget::close);
@@ -170,6 +186,13 @@ void MainWindow::createMenus()
     ratesMenu->addAction(m_findAction);
     ratesMenu->addAction(m_deleteAction);
 
+    QMenu *netMenu = menuBar()->addMenu(tr("&Сеть"));
+    netMenu->addAction(m_syncAction);
+    netMenu->addSeparator();
+    netMenu->addAction(m_discoverAction);
+    netMenu->addAction(m_connectAction);
+    netMenu->addAction(m_sendAllAction);
+
     QMenu *helpMenu = menuBar()->addMenu(tr("&Справка"));
     helpMenu->addAction(m_aboutAction);
 }
@@ -189,6 +212,8 @@ void MainWindow::createStatusBar()
 {
     m_dataLabel = new QLabel(this);   // текст задаёт updateDataLabel() по числу курсов
     statusBar()->addPermanentWidget(m_dataLabel);
+    m_syncLabel = new QLabel(this);
+    statusBar()->addPermanentWidget(m_syncLabel);
 
     // Панель фонового импорта: появляется только пока идёт работа
     m_importPanel = new QWidget(this);
@@ -609,6 +634,111 @@ void MainWindow::onConversionLogged(const ConversionRecord &record)
                .arg(record.result, 0, 'f', 2).arg(record.to));
 }
 
+void MainWindow::setupSync()
+{
+    m_sync = new RateSync(m_model, this);
+    connect(m_sync, &RateSync::statusChanged, this, &MainWindow::updateSyncStatus);
+    connect(m_sync, &RateSync::ratesApplied, this, [this](const QString &peerName, int count) {
+        notify(tr("Синхронизация: от %1 получено курсов: %2").arg(peerName).arg(count));
+    });
+    connect(m_sync, &RateSync::deliveryFailed, this, [this](const QString &peerName) {
+        notify(tr("Узел %1 не подтвердил получение курсов").arg(peerName),
+               NotificationWidget::Kind::Warning);
+    });
+    connect(m_sync, &RateSync::problem, this, [this](const QString &message) {
+        statusBar()->showMessage(tr("Сеть: %1").arg(message), STATUS_TIMEOUT_MS);
+    });
+    updateSyncStatus();
+}
+
+void MainWindow::updateSyncStatus()
+{
+    const bool on = m_sync->isEnabled();
+    m_discoverAction->setEnabled(on);
+    m_connectAction->setEnabled(on);
+    m_sendAllAction->setEnabled(on && m_sync->peerCount() > 0);
+
+    if (!on) {
+        m_syncLabel->setText(tr("Синхронизация: выкл"));
+        m_syncLabel->setToolTip(QString());
+        return;
+    }
+    m_syncLabel->setText(tr("Синхронизация: узлов %1").arg(m_sync->peerCount()));
+    const QStringList peers = m_sync->peerDescriptions();
+    m_syncLabel->setToolTip(tr("Этот экземпляр: порт %1\nУзлы: %2")
+                                .arg(m_sync->transport()->chatPort())
+                                .arg(peers.isEmpty() ? tr("не найдены") : peers.join(QLatin1String(", "))));
+}
+
+void MainWindow::onToggleSync(bool enabled)
+{
+    if (!enabled) {
+        m_sync->disable();
+        notify(tr("Синхронизация выключена"));
+        return;
+    }
+    QString error;
+    if (!m_sync->enable(QHostInfo::localHostName(), &error)) {
+        // Включить не удалось (порты заняты, нет прав): возвращаем переключатель обратно
+        QSignalBlocker blocker(m_syncAction);
+        m_syncAction->setChecked(false);
+        warn(error);
+        updateSyncStatus();
+        return;
+    }
+    notify(tr("Синхронизация включена, порт %1").arg(m_sync->transport()->chatPort()));
+}
+
+void MainWindow::onDiscoverPeers()
+{
+    m_sync->transport()->discover();
+    statusBar()->showMessage(tr("Поиск узлов в сети…"), STATUS_TIMEOUT_MS);
+}
+
+void MainWindow::onConnectPeer()
+{
+    const QStringList mine = UdpSync::localAddresses();
+    bool ok = false;
+    const QString text = QInputDialog::getText(
+        this, tr("Подключение к узлу"),
+        tr("Адрес другого экземпляра (адрес или адрес:порт).\n"
+           "Этот экземпляр: %1, порт %2").arg(mine.isEmpty() ? tr("адрес не определён") : mine.first())
+            .arg(m_sync->transport()->chatPort()),
+        QLineEdit::Normal, QStringLiteral("127.0.0.1"), &ok);
+    if (!ok || text.trimmed().isEmpty())
+        return;
+
+    // Разбор «адрес» или «адрес:порт»; порт пропущен — пробуем весь диапазон
+    const QStringList parts = text.trimmed().split(QLatin1Char(':'));
+    const QHostAddress address(parts.value(0));
+    if (address.isNull()) {
+        warn(tr("«%1» не похоже на IP-адрес").arg(parts.value(0)));
+        return;
+    }
+    if (parts.size() > 1) {
+        bool portOk = false;
+        const int port = parts.at(1).toInt(&portOk);
+        if (!portOk || port < 1 || port > 65535) {
+            warn(tr("Некорректный порт: %1").arg(parts.at(1)));
+            return;
+        }
+        m_sync->transport()->probe(address, quint16(port));
+    } else {
+        for (quint16 port = Protocol::CHAT_PORT_FIRST; port <= Protocol::CHAT_PORT_LAST; ++port) {
+            if (address.isLoopback() && port == m_sync->transport()->chatPort())
+                continue;   // самому себе не пишем
+            m_sync->transport()->probe(address, port);
+        }
+    }
+    statusBar()->showMessage(tr("Запрос отправлен: %1").arg(text.trimmed()), STATUS_TIMEOUT_MS);
+}
+
+void MainWindow::onSendAllRates()
+{
+    m_sync->sendAll();
+    notify(tr("Курсы отправлены узлам: %1").arg(m_sync->peerCount()));
+}
+
 void MainWindow::onShowJournal()
 {
     if (!m_db) {
@@ -914,6 +1044,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
             return;
         }
     }
+    m_sync->disable();   // соседи получат прощание и сразу уберут этот узел из списка
     // Поток останавливаем только когда выход решён окончательно
     m_importManager->shutdown();   // cancel -> quit -> wait: поток завершается корректно
     event->accept();
