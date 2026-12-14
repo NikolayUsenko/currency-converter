@@ -8,6 +8,7 @@
 #include <QTimer>
 
 #include "notifications.h"
+#include "apiclient.h"
 #include "conversionrecord.h"
 #include "rate.h"
 
@@ -68,6 +69,11 @@ private slots:
     void updateSyncStatus();
     void onSave();
     void onDataFileChanged(const QString &path);
+    void onApiSnapshot(const DailySnapshot &snapshot);
+    void onApiFinished();
+    void onApiFailed(const QString &message);
+    void onApiCancelled();
+    void onCancelBusy();
     void onImportCsv();
     void onImportJson();
     void onImportBinary();
@@ -94,6 +100,10 @@ private:
     QString dataFilePath() const;     // файл, за которым следит watcher
     QDateTime lastOwnWrite() const;   // время нашей последней записи в него
     void setupAutosave();     // отложенное автосохранение при изменении модели
+    void setupApi();          // HTTP-клиент курсов ЦБ РФ и его сигналы
+    bool busy() const;        // идёт фоновый импорт или загрузка курсов
+    void beginBusy();         // показать спиннер и прогресс в статус-баре
+    void endBusy();           // плавно убрать индикатор занятости
     void setupSync();         // сетевая синхронизация курсов (выключена до включения в меню)
     void setupWatcher();      // наблюдение за файлом данных (изменения извне)
     // Записывает курсы в файл данных приложения; при ошибке возвращает false и причину
@@ -123,6 +133,7 @@ private:
     static constexpr int PROGRESS_HEIGHT = 14;
     static constexpr int SAMPLE_ROWS = 250000;   // ~11 МБ тестового CSV
     static constexpr int HISTORY_DAYS = 30;
+    static constexpr int RATES_REFRESH_MS = 60 * 60 * 1000;   // проверка обновления раз в час
     static constexpr int CODE_LENGTH = 3;
     static constexpr int CODE_FIELD_WIDTH = 70;
     static constexpr double RATE_MIN = 0.0001;
@@ -159,6 +170,10 @@ private:
     QLabel *m_dataLabel = nullptr;       // источник данных в статус-баре
     QLabel *m_syncLabel = nullptr;       // состояние синхронизации между экземплярами
     RateSync *m_sync = nullptr;          // синхронизация курсов по UDP (ЛР12)
+    ApiClient *m_api = nullptr;                     // загрузка курсов по HTTP (ЛР13)
+    int m_apiDays = 0;                              // дней получено за текущую загрузку
+    int m_apiNewCurrencies = 0;                     // новых валют за текущую загрузку
+    QDate m_apiLatest;                              // дата самых свежих курсов
     ImportManager *m_importManager = nullptr;       // фоновый поток импорта (ЛР9)
     QWidget *m_importPanel = nullptr;               // спиннер + прогресс + отмена в статус-баре
     SpinnerWidget *m_importSpinner = nullptr;

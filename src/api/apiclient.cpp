@@ -18,6 +18,10 @@ ApiClient::ApiClient(QObject *parent)
 
 QUrl ApiClient::defaultDailyUrl()
 {
+    // Переменная окружения позволяет указать зеркало или тестовый сервер без пересборки
+    const QString custom = qEnvironmentVariable("CURRENCYCONVERTER_API_URL");
+    if (!custom.isEmpty())
+        return QUrl(custom);
     return QUrl(QStringLiteral("https://www.cbr-xml-daily.ru/daily_json.js"));
 }
 

@@ -67,6 +67,7 @@ MainWindow::MainWindow(QWidget *parent)
     createCentralWidget();
 
     setupImport();
+    setupApi();
     setupAutosave();
     setupSync();
     setupWatcher();
@@ -82,7 +83,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Таймер для периодического обновления курсов
     m_ratesTimer = new QTimer(this);
-    m_ratesTimer->setInterval(60000);
+    m_ratesTimer->setInterval(RATES_REFRESH_MS);   // курсы ЦБ меняются раз в сутки: опрос раз в час
 
     // Подключение сигнала timeout() к лямбда-слоту
     connect(m_ratesTimer, &QTimer::timeout, this, [this]() {
@@ -553,10 +554,101 @@ void MainWindow::onNew()
 }
 
 // Заглушка: однажды здесь появится загрузка курсов
+void MainWindow::setupApi()
+{
+    m_api = new ApiClient(this);
+    connect(m_api, &ApiClient::snapshotReady, this, &MainWindow::onApiSnapshot);
+    connect(m_api, &ApiClient::progressChanged, this, [this](int loaded, int estimated) {
+        m_importProgress->setValue(estimated > 0 ? loaded * 100 / estimated : 0);
+    });
+    connect(m_api, &ApiClient::finished, this, &MainWindow::onApiFinished);
+    connect(m_api, &ApiClient::failed, this, &MainWindow::onApiFailed);
+    connect(m_api, &ApiClient::cancelled, this, &MainWindow::onApiCancelled);
+}
+
+bool MainWindow::busy() const
+{
+    return m_importManager->isRunning() || m_api->isBusy();
+}
+
+void MainWindow::beginBusy()
+{
+    m_importProgress->setValue(0);
+    m_importPanel->show();
+    m_importSpinner->startSpin();
+    m_importSpinner->fadeIn();
+}
+
+void MainWindow::endBusy()
+{
+    m_importSpinner->fadeOut();   // панель скроется по сигналу fadedOut, если больше ничего не идёт
+}
+
+void MainWindow::onCancelBusy()
+{
+    m_importManager->cancel();
+    m_api->cancel();
+}
+
 void MainWindow::onRefreshRates()
 {
-    statusBar()->showMessage(tr("Загрузка курсов будет добавлена позже"),
-                             STATUS_TIMEOUT_MS);
+    if (busy()) {
+        statusBar()->showMessage(tr("Дождитесь окончания текущей операции"), STATUS_TIMEOUT_MS);
+        return;
+    }
+    m_apiDays = 0;
+    m_apiNewCurrencies = 0;
+    m_refreshAction->setEnabled(false);
+    beginBusy();
+    statusBar()->showMessage(tr("Загрузка курсов ЦБ РФ…"));
+    m_api->fetch(HISTORY_DAYS);   // вернётся сразу: ответы придут сигналами
+}
+
+void MainWindow::onApiSnapshot(const DailySnapshot &snapshot)
+{
+    // Первый ответ цепочки — самые свежие курсы: они попадают в список и в модель.
+    // Остальные дни нужны только графику и записываются в историю
+    if (m_apiDays == 0) {
+        m_apiLatest = snapshot.date;
+        m_apiNewCurrencies = m_model->upsertRates(snapshot.rates).added;
+    }
+    ++m_apiDays;
+    if (m_db) {
+        QString error;
+        if (!m_db->saveSnapshot(snapshot.date, snapshot.rates, &error))
+            qWarning().noquote() << "[DB]" << error;
+    }
+}
+
+void MainWindow::onApiFinished()
+{
+    m_refreshAction->setEnabled(true);
+    endBusy();
+    updateChart();   // график подхватывает свежую историю из базы
+    statusBar()->clearMessage();
+    notify(tr("Курсы ЦБ РФ на %1: новых валют %2, дней истории %3")
+               .arg(m_apiLatest.toString(QStringLiteral("dd.MM.yyyy")))
+               .arg(m_apiNewCurrencies).arg(m_apiDays));
+}
+
+void MainWindow::onApiFailed(const QString &message)
+{
+    m_refreshAction->setEnabled(true);
+    endBusy();
+    statusBar()->clearMessage();
+    if (m_apiDays > 0)
+        updateChart();   // часть данных уже получена и записана
+    notify(tr("Не удалось обновить курсы: %1").arg(message), NotificationWidget::Kind::Warning);
+}
+
+void MainWindow::onApiCancelled()
+{
+    m_refreshAction->setEnabled(true);
+    endBusy();
+    statusBar()->clearMessage();
+    if (m_apiDays > 0)
+        updateChart();
+    notify(tr("Загрузка курсов отменена"), NotificationWidget::Kind::Warning);
 }
 
 void MainWindow::onAddRate()
@@ -821,11 +913,11 @@ void MainWindow::setupImport()
 
     // Кнопка отмены стоит в панели, созданной в createStatusBar()
     if (auto *cancelButton = m_importPanel->findChild<QPushButton *>(QStringLiteral("importCancelButton")))
-        connect(cancelButton, &QPushButton::clicked, m_importManager, &ImportManager::cancel);
+        connect(cancelButton, &QPushButton::clicked, this, &MainWindow::onCancelBusy);
 
     // Панель прячется только после того, как спиннер плавно исчез
     connect(m_importSpinner, &SpinnerWidget::fadedOut, this, [this] {
-        if (!m_importManager->isRunning()) {
+        if (!busy()) {
             m_importSpinner->stopSpin();
             m_importPanel->hide();
         }
@@ -834,6 +926,10 @@ void MainWindow::setupImport()
 
 void MainWindow::onImportCsv()
 {
+    if (busy()) {
+        statusBar()->showMessage(tr("Дождитесь окончания текущей операции"), STATUS_TIMEOUT_MS);
+        return;
+    }
     const QString startDir = (!m_lastSampleFile.isEmpty() && QFileInfo::exists(m_lastSampleFile))
             ? m_lastSampleFile
             : QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
@@ -848,11 +944,8 @@ void MainWindow::onImportCsv()
 void MainWindow::onImportStarted()
 {
     m_importNewCurrencies = 0;
-    m_importProgress->setValue(0);
     m_importCsvAction->setEnabled(false);   // второй импорт параллельно не запускаем
-    m_importPanel->show();
-    m_importSpinner->startSpin();
-    m_importSpinner->fadeIn();
+    beginBusy();
     statusBar()->showMessage(tr("Импорт запущен, интерфейс остаётся доступным"), STATUS_TIMEOUT_MS);
 }
 
@@ -865,7 +958,7 @@ void MainWindow::onImportBatch(const QList<Rate> &rates)
 void MainWindow::onImportFinished(int parsedRows, int skippedRows, qint64 elapsedMs)
 {
     m_importCsvAction->setEnabled(true);
-    m_importSpinner->fadeOut();
+    endBusy();
     notify(tr("Импорт завершён: строк %1, новых валют %2, пропущено %3 (%4 мс)")
                .arg(parsedRows).arg(m_importNewCurrencies).arg(skippedRows).arg(elapsedMs));
 }
@@ -873,14 +966,14 @@ void MainWindow::onImportFinished(int parsedRows, int skippedRows, qint64 elapse
 void MainWindow::onImportFailed(const QString &message)
 {
     m_importCsvAction->setEnabled(true);
-    m_importSpinner->fadeOut();
+    endBusy();
     QMessageBox::warning(this, tr("Ошибка импорта"), message);
 }
 
 void MainWindow::onImportCancelled()
 {
     m_importCsvAction->setEnabled(true);
-    m_importSpinner->fadeOut();
+    endBusy();
     notify(tr("Импорт отменён, добавлено новых валют: %1").arg(m_importNewCurrencies),
            NotificationWidget::Kind::Warning);
 }
