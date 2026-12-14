@@ -3,6 +3,8 @@
 
 #include <QWidget>
 
+#include "conversionrecord.h"
+
 class AdaptiveLineEdit;
 class NumericFilter;
 class QComboBox;
@@ -30,6 +32,9 @@ public:
     QString fromCode() const;
     QString toCode() const;
 
+    // Текущая конвертация как запись журнала; false, если сумма не введена или курса нет
+    bool currentConversion(ConversionRecord *record) const;
+
     // Очищает сумму и возвращает фокус в поле ввода («Новая конвертация»)
     void reset();
 
@@ -37,12 +42,16 @@ signals:
     // Исходная валюта изменилась (строка в модели курсов)
     void fromRowChanged(int row);
 
+    // Пользователь попросил записать текущую конвертацию в журнал
+    void conversionLogged(const ConversionRecord &record);
+
     // Фильтр поля суммы заблокировал ввод (пробрасывается из NumericFilter)
     void inputBlocked(const QString &reason);
 
 private slots:
     void recalculate();
     void swapCurrencies();
+    void logCurrent();
 
 private:
     void setupUi();
@@ -61,6 +70,9 @@ private:
     QLabel *m_hint = nullptr;           // «1 USD = 0.92 EUR»
     QPushButton *m_swapButton = nullptr;
     QPushButton *m_clearButton = nullptr;
+    QPushButton *m_logButton = nullptr;     // «В журнал»
+    ConversionRecord m_current;             // результат последнего пересчёта
+    bool m_currentValid = false;
 };
 
 #endif // CONVERTERFORM_H

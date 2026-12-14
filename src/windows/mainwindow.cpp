@@ -238,6 +238,8 @@ void MainWindow::createCentralWidget()
     connect(m_rateView->selectionModel(), &QItemSelectionModel::currentChanged,
             this, &MainWindow::updateChart);
     connect(m_model, &QAbstractItemModel::dataChanged, this, &MainWindow::updateChart);
+    // «В журнал» / Enter в поле суммы: запись конвертации в базу
+    connect(m_converterForm, &ConverterForm::conversionLogged, this, &MainWindow::onConversionLogged);
     // Причина блокировки ввода в поле суммы показывается в статус-баре
     connect(m_converterForm, &ConverterForm::inputBlocked, this, [this](const QString &reason) {
         statusBar()->showMessage(tr("Ввод заблокирован: %1").arg(reason), STATUS_TIMEOUT_MS);
@@ -583,6 +585,22 @@ void MainWindow::onSave()
         notify(tr("Данные сохранены"));
     else
         notify(tr("Не удалось сохранить данные: %1").arg(error), NotificationWidget::Kind::Warning);
+}
+
+void MainWindow::onConversionLogged(const ConversionRecord &record)
+{
+    if (!m_db) {
+        notify(tr("Журнал недоступен: база данных не открыта"), NotificationWidget::Kind::Warning);
+        return;
+    }
+    QString error;
+    if (!m_db->addConversions({record}, &error)) {
+        warn(error);
+        return;
+    }
+    notify(tr("В журнале: %1 %2 → %3 %4")
+               .arg(record.amount, 0, 'f', 2).arg(record.from)
+               .arg(record.result, 0, 'f', 2).arg(record.to));
 }
 
 void MainWindow::onFind()

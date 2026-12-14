@@ -8,6 +8,7 @@
 #include <QTimer>
 
 #include "notifications.h"
+#include "conversionrecord.h"
 #include "rate.h"
 
 class QAction;
@@ -57,6 +58,7 @@ private slots:
     void updateChart();
     void onSearchTextChanged(const QString &text);
     void onFind();
+    void onConversionLogged(const ConversionRecord &record);
     void onSave();
     void onDataFileChanged(const QString &path);
     void onImportCsv();

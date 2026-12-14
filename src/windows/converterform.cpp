@@ -75,7 +75,11 @@ void ConverterForm::setupUi()
     auto *buttons = new QHBoxLayout();
     m_swapButton = new QPushButton(tr("Поменять местами"), this);
     m_clearButton = new QPushButton(tr("Очистить"), this);
+    m_logButton = new QPushButton(tr("В журнал"), this);
+    m_logButton->setToolTip(tr("Записать конвертацию в журнал (Enter в поле суммы)"));
+    m_logButton->setEnabled(false);   // нечего записывать, пока нет результата
     buttons->addStretch();
+    buttons->addWidget(m_logButton);
     buttons->addWidget(m_swapButton);
     buttons->addWidget(m_clearButton);
     root->addLayout(buttons);
@@ -98,6 +102,8 @@ void ConverterForm::setupUi()
             this, &ConverterForm::recalculate);
     connect(m_swapButton, &QPushButton::clicked, this, &ConverterForm::swapCurrencies);
     connect(m_clearButton, &QPushButton::clicked, this, &ConverterForm::reset);
+    connect(m_logButton, &QPushButton::clicked, this, &ConverterForm::logCurrent);
+    connect(m_amount, &QLineEdit::returnPressed, this, &ConverterForm::logCurrent);
 
     // Модель изменилась (правка курса, добавление, удаление) -> пересчитать
     connect(m_model, &QAbstractItemModel::dataChanged, this, &ConverterForm::recalculate);
@@ -148,9 +154,38 @@ void ConverterForm::recalculate()
     const double amount = text.toDouble(&amountOk);
     if (!ok || !amountOk || amount > MAX_AMOUNT) {
         m_result->clear();
+        m_currentValid = false;
+        m_logButton->setEnabled(false);
         return;
     }
 
     const double result = Converter::convert(amount, from.value, to.value);
     m_result->setText(QString::number(result, 'f', RESULT_DECIMALS));
+
+    // Запоминаем пересчёт: в журнал попадёт ровно то, что видит пользователь
+    m_current.from = from.code;
+    m_current.to = to.code;
+    m_current.amount = amount;
+    m_current.rate = pair;
+    m_current.result = result;
+    m_currentValid = true;
+    m_logButton->setEnabled(true);
+}
+
+bool ConverterForm::currentConversion(ConversionRecord *record) const
+{
+    if (!m_currentValid)
+        return false;
+    if (record) {
+        *record = m_current;
+        record->at = QDateTime::currentDateTime();   // время фиксируется в момент записи
+    }
+    return true;
+}
+
+void ConverterForm::logCurrent()
+{
+    ConversionRecord record;
+    if (currentConversion(&record))
+        emit conversionLogged(record);
 }
