@@ -178,7 +178,7 @@ void MainWindow::createToolBar()
 
 void MainWindow::createStatusBar()
 {
-    m_dataLabel = new QLabel(tr("Курсы: тестовые данные"), this);
+    m_dataLabel = new QLabel(this);   // текст задаёт updateDataLabel() по числу курсов
     statusBar()->addPermanentWidget(m_dataLabel);
 
     // Панель фонового импорта: появляется только пока идёт работа
@@ -191,6 +191,7 @@ void MainWindow::createStatusBar()
     m_importProgress->setFixedSize(PROGRESS_WIDTH, PROGRESS_HEIGHT);
     auto *cancelButton = new QPushButton(tr("Отмена"), m_importPanel);
     cancelButton->setObjectName(QStringLiteral("importCancelButton"));
+    cancelButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);   // не растягивать по статус-бару
     panelLayout->addWidget(m_importSpinner);
     panelLayout->addWidget(m_importProgress);
     panelLayout->addWidget(cancelButton);
@@ -282,7 +283,6 @@ void MainWindow::loadInitialData()
         if (FileStorage::loadJson(path, &rates, &error)) {
             ensureBaseCurrency(&rates);
             m_model->setRates(rates);
-            m_dataLabel->setText(tr("Курсы: сохранённые (%1)").arg(rates.size()));
             qDebug() << "[STORAGE] восстановлено курсов:" << rates.size() << "из" << path;
             return;
         }
@@ -355,6 +355,15 @@ void MainWindow::setupAutosave()
         else
             notify(tr("Автосохранение не удалось: %1").arg(error), NotificationWidget::Kind::Warning);
     });
+
+    // Счётчик курсов в статус-баре следует за размером модели
+    auto updateCount = [this] {
+        m_dataLabel->setText(tr("Курсов в списке: %1").arg(m_model->rowCount()));
+    };
+    connect(m_model, &QAbstractItemModel::rowsInserted, this, updateCount);
+    connect(m_model, &QAbstractItemModel::rowsRemoved, this, updateCount);
+    connect(m_model, &QAbstractItemModel::modelReset, this, updateCount);
+    updateCount();
 
     // Любое изменение модели запускает отсчёт заново
     auto schedule = [this] { m_autosaveTimer->start(); };
