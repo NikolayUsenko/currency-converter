@@ -1,4 +1,4 @@
-QT += widgets concurrent sql
+QT += widgets concurrent sql network
 
 CONFIG += c++17
 
@@ -13,6 +13,7 @@ SOURCES += \
     src/core/converter.cpp \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
+    src/network/protocol.cpp \
     src/storage/dbmanager.cpp \
     src/storage/exporter.cpp \
     src/storage/filestorage.cpp \
@@ -35,6 +36,7 @@ HEADERS += \
     src/core/rate.h \
     src/core/sampledata.h \
     src/models/ratedelegate.h \
+    src/network/protocol.h \
     src/core/conversionrecord.h \
     src/storage/csvformat.h \
     src/storage/dbmanager.h \
