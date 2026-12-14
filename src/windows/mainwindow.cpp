@@ -870,8 +870,14 @@ void MainWindow::updateChart()
         m_chart->setSeries(tr("%1 — базовая валюта").arg(rate.code), {});
         return;
     }
-    m_chart->setSeries(tr("%1/%2 за %3 дн.").arg(rate.code, Currency::BASE_CODE).arg(HISTORY_DAYS),
-                       SampleData::history(rate.code, rate.value, HISTORY_DAYS));
+    // Настоящая история из базы (её пополняет загрузка курсов); без неё — демонстрационная кривая
+    QList<RatePoint> points = m_db ? m_db->history(rate.code, HISTORY_DAYS) : QList<RatePoint>();
+    const bool demo = points.size() < 2;
+    if (demo)
+        points = SampleData::history(rate.code, rate.value, HISTORY_DAYS);
+    m_chart->setSeries(demo ? tr("%1/%2, демо-данные").arg(rate.code, Currency::BASE_CODE)
+                            : tr("%1/%2 за %3 дн.").arg(rate.code, Currency::BASE_CODE).arg(HISTORY_DAYS),
+                       points);
 }
 
 void MainWindow::onDeleteRate()
