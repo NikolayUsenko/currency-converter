@@ -5,6 +5,7 @@
 #include "converterform.h"
 #include "dbmanager.h"
 #include "fadedialog.h"
+#include "historydialog.h"
 #include "hotkeyfilter.h"
 #include "importmanager.h"
 #include "exporter.h"
@@ -102,6 +103,10 @@ void MainWindow::createActions()
     m_saveAction->setShortcutContext(Qt::ApplicationShortcut);
     connect(m_saveAction, &QAction::triggered, this, &MainWindow::onSave);
 
+    m_journalAction = new QAction(tr("&Журнал конвертаций…"), this);
+    m_journalAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+J")));
+    connect(m_journalAction, &QAction::triggered, this, &MainWindow::onShowJournal);
+
     m_quitAction = new QAction(tr("&Выход"), this);
     connect(m_quitAction, &QAction::triggered, this, &QWidget::close);
 
@@ -146,6 +151,7 @@ void MainWindow::createMenus()
     QMenu *fileMenu = menuBar()->addMenu(tr("&Файл"));
     fileMenu->addAction(m_newAction);
     fileMenu->addAction(m_saveAction);
+    fileMenu->addAction(m_journalAction);
     fileMenu->addSeparator();
     QMenu *importMenu = fileMenu->addMenu(tr("&Импорт"));
     importMenu->addAction(m_importCsvAction);
@@ -601,6 +607,17 @@ void MainWindow::onConversionLogged(const ConversionRecord &record)
     notify(tr("В журнале: %1 %2 → %3 %4")
                .arg(record.amount, 0, 'f', 2).arg(record.from)
                .arg(record.result, 0, 'f', 2).arg(record.to));
+}
+
+void MainWindow::onShowJournal()
+{
+    if (!m_db) {
+        notify(tr("Журнал недоступен: база данных не открыта"), NotificationWidget::Kind::Warning);
+        return;
+    }
+    // Диалог на стеке: его модель будет уничтожена раньше, чем закроется соединение
+    HistoryDialog dialog(m_db->connection(), this);
+    dialog.exec();
 }
 
 void MainWindow::onFind()

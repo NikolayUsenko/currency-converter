@@ -59,6 +59,7 @@ private slots:
     void onSearchTextChanged(const QString &text);
     void onFind();
     void onConversionLogged(const ConversionRecord &record);
+    void onShowJournal();
     void onSave();
     void onDataFileChanged(const QString &path);
     void onImportCsv();
@@ -129,6 +130,7 @@ private:
     QAction *m_deleteAction = nullptr;
     QAction *m_saveAction = nullptr;
     QAction *m_findAction = nullptr;
+    QAction *m_journalAction = nullptr;
     QAction *m_importCsvAction = nullptr;
     QAction *m_importJsonAction = nullptr;
     QAction *m_importBinaryAction = nullptr;
