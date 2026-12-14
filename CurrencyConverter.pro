@@ -1,4 +1,4 @@
-QT += widgets concurrent
+QT += widgets concurrent sql
 
 CONFIG += c++17
 
@@ -6,13 +6,14 @@ TARGET = CurrencyConverter
 
 TEMPLATE = app
 
-INCLUDEPATH += src/windows src/core src/models src/widgets src/storage src/threads
+INCLUDEPATH += src/windows src/core src/models src/widgets src/storage src/threads src/network src/api
 
 SOURCES += \
     src/main.cpp \
     src/core/converter.cpp \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
+    src/storage/dbmanager.cpp \
     src/storage/exporter.cpp \
     src/storage/filestorage.cpp \
     src/threads/fileparser.cpp \
@@ -33,7 +34,9 @@ HEADERS += \
     src/core/rate.h \
     src/core/sampledata.h \
     src/models/ratedelegate.h \
+    src/core/conversionrecord.h \
     src/storage/csvformat.h \
+    src/storage/dbmanager.h \
     src/storage/exporter.h \
     src/storage/filestorage.h \
     src/threads/fileparser.h \
