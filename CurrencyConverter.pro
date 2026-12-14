@@ -10,6 +10,7 @@ INCLUDEPATH += src/windows src/core src/models src/widgets src/storage src/threa
 
 SOURCES += \
     src/main.cpp \
+    src/api/apiclient.cpp \
     src/core/converter.cpp \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
@@ -34,6 +35,7 @@ SOURCES += \
     src/windows/mainwindow.cpp
 
 HEADERS += \
+    src/api/apiclient.h \
     src/core/converter.h \
     src/core/rate.h \
     src/core/sampledata.h \
