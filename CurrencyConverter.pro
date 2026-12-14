@@ -27,6 +27,7 @@ SOURCES += \
     src/widgets/numericfilter.cpp \
     src/widgets/spinner.cpp \
     src/windows/converterform.cpp \
+    src/windows/historydialog.cpp \
     src/windows/mainwindow.cpp
 
 HEADERS += \
@@ -50,6 +51,7 @@ HEADERS += \
     src/widgets/numericfilter.h \
     src/widgets/spinner.h \
     src/windows/converterform.h \
+    src/windows/historydialog.h \
     src/windows/mainwindow.h
 
 qnx: target.path = /tmp/$${TARGET}/bin
