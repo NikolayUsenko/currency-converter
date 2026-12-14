@@ -39,6 +39,7 @@ HEADERS += \
     src/core/converter.h \
     src/core/rate.h \
     src/core/sampledata.h \
+    src/core/settings.h \
     src/models/ratedelegate.h \
     src/network/protocol.h \
     src/network/ratesync.h \

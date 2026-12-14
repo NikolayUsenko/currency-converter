@@ -14,6 +14,7 @@
 #include "ratemodel.h"
 #include "ratesync.h"
 #include "sampledata.h"
+#include "settings.h"
 #include "spinner.h"
 
 #include <QAction>
@@ -59,6 +60,10 @@ MainWindow::MainWindow(QWidget *parent)
     setWindowTitle(tr("Конвертер валют"));
     setMinimumSize(MIN_WIDTH, MIN_HEIGHT);
     resize(START_WIDTH, START_HEIGHT);
+    // Размер и положение окна с прошлого запуска; при первом запуске остаётся размер по умолчанию
+    const QByteArray geometry = Settings::windowGeometry();
+    if (!geometry.isEmpty())
+        restoreGeometry(geometry);
 
     createActions();
     createMenus();
@@ -250,6 +255,7 @@ void MainWindow::createCentralWidget()
 
     // Слева форма конвертации, справа список курсов; граница двигается мышью
     auto *splitter = new QSplitter(Qt::Horizontal, this);
+    m_splitter = splitter;
     auto *left = new QWidget;   // родителя назначит splitter при addWidget()
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
@@ -263,6 +269,9 @@ void MainWindow::createCentralWidget()
     splitter->setStretchFactor(0, FORM_STRETCH);
     splitter->setStretchFactor(1, LIST_STRETCH);
     splitter->setChildrenCollapsible(false);   // ни одна панель не схлопывается в ноль
+    const QByteArray splitterState = Settings::splitterState();
+    if (!splitterState.isEmpty())
+        splitter->restoreState(splitterState);   // положение границы панелей с прошлого раза
 
     setCentralWidget(splitter);   // окно становится владельцем виджета
 
@@ -1144,6 +1153,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
         }
     }
     m_sync->disable();   // соседи получат прощание и сразу уберут этот узел из списка
+    Settings::setWindowGeometry(saveGeometry());
+    Settings::setSplitterState(m_splitter->saveState());
     // Поток останавливаем только когда выход решён окончательно
     m_importManager->shutdown();   // cancel -> quit -> wait: поток завершается корректно
     event->accept();

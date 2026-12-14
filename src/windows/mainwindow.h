@@ -30,6 +30,7 @@ class QLabel;
 class QLineEdit;
 class QListView;
 class QSortFilterProxyModel;
+class QSplitter;
 class QPushButton;
 class RateModel;
 
@@ -187,6 +188,7 @@ private:
     ConverterForm *m_converterForm = nullptr;   // форма конвертации (ЛР4)
     ChartWidget *m_chart = nullptr;             // график курса (ЛР6)
     RateModel *m_model = nullptr;      // единственный источник данных о курсах
+    QSplitter *m_splitter = nullptr;            // граница между формой и списком запоминается
     QSortFilterProxyModel *m_proxy = nullptr;   // фильтр между моделью и списком
     QListView *m_rateView = nullptr;   // список курсов, привязанный к модели
     QLineEdit *m_searchEdit = nullptr; // поиск по коду и названию (Ctrl+F)
