@@ -18,6 +18,7 @@ SOURCES += \
     src/network/ratesync.cpp \
     src/network/udpsync.cpp \
     src/storage/dbmanager.cpp \
+    src/storage/exchangeio.cpp \
     src/storage/exporter.cpp \
     src/storage/filestorage.cpp \
     src/threads/fileparser.cpp \
@@ -47,6 +48,7 @@ HEADERS += \
     src/core/conversionrecord.h \
     src/storage/csvformat.h \
     src/storage/dbmanager.h \
+    src/storage/exchangeio.h \
     src/storage/exporter.h \
     src/storage/filestorage.h \
     src/threads/fileparser.h \
