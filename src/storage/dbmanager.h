@@ -50,7 +50,10 @@ public:
     QList<RatePoint> history(const QString &code, int days) const;
 
     // --- Журнал конвертаций -----------------------------------------------
-    bool addConversions(const QList<ConversionRecord> &records, QString *error = nullptr);
+    // skipDuplicates пропускает записи, уже имеющиеся в журнале (повторный импорт того же файла);
+    // inserted получает число реально добавленных записей
+    bool addConversions(const QList<ConversionRecord> &records, QString *error = nullptr,
+                        int *inserted = nullptr, bool skipDuplicates = false);
     bool loadConversions(QList<ConversionRecord> *records, QString *error = nullptr) const;
     int conversionCount() const;
     bool clearConversions(QString *error = nullptr);
@@ -70,7 +73,8 @@ private:
     void noteWrite();                // запомнить mtime файла после успешной записи
     // Выполняет пакет записей в транзакции; при любой ошибке откатывает всё
     bool runBatch(const QString &sql, int count,
-                  const std::function<void(QSqlQuery &, int)> &bind, QString *error);
+                  const std::function<void(QSqlQuery &, int)> &bind, QString *error,
+                  int *affected = nullptr);
 
     QDateTime m_lastWrite;
     QString m_name;   // имя соединения, а не сам объект подключения

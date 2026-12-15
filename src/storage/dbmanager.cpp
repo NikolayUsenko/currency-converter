@@ -159,8 +159,10 @@ void DbManager::noteWrite()
 }
 
 bool DbManager::runBatch(const QString &sql, int count,
-                         const std::function<void(QSqlQuery &, int)> &bind, QString *error)
+                         const std::function<void(QSqlQuery &, int)> &bind, QString *error,
+                         int *affected)
 {
+    int changed = 0;
     QSqlDatabase db = connection();
     if (!db.isOpen()) {
         setError(error, QStringLiteral("База не открыта"));
@@ -186,6 +188,7 @@ bool DbManager::runBatch(const QString &sql, int count,
             setError(error, QStringLiteral("Пакет отменён (откат): %1").arg(message));
             return false;
         }
+        changed += qMax(0, query.numRowsAffected());
     }
     if (!db.commit()) {
         const QString message = db.lastError().text();
@@ -194,6 +197,8 @@ bool DbManager::runBatch(const QString &sql, int count,
         return false;
     }
     noteWrite();
+    if (affected)
+        *affected = changed;
     return true;
 }
 
@@ -318,21 +323,42 @@ QList<RatePoint> DbManager::history(const QString &code, int days) const
 
 // ---------- Журнал конвертаций ----------
 
-bool DbManager::addConversions(const QList<ConversionRecord> &records, QString *error)
+bool DbManager::addConversions(const QList<ConversionRecord> &records, QString *error,
+                               int *inserted, bool skipDuplicates)
 {
-    return runBatch(QStringLiteral("INSERT INTO conversions (at, from_code, to_code, amount, rate, result) "
-                                   "VALUES (?, ?, ?, ?, ?, ?)"),
-                    records.size(),
-                    [&](QSqlQuery &q, int i) {
-                        const ConversionRecord &r = records.at(i);
-                        q.bindValue(0, r.at.toString(Qt::ISODate));
-                        q.bindValue(1, r.from);
-                        q.bindValue(2, r.to);
-                        q.bindValue(3, r.amount);
-                        q.bindValue(4, r.rate);
-                        q.bindValue(5, r.result);
-                    },
-                    error);
+    const QString plain = QStringLiteral(
+        "INSERT INTO conversions (at, from_code, to_code, amount, rate, result) "
+        "VALUES (?, ?, ?, ?, ?, ?)");
+    // Вариант без дубликатов: запись добавляется, только если такой ещё нет
+    const QString unique = QStringLiteral(
+        "INSERT INTO conversions (at, from_code, to_code, amount, rate, result) "
+        "SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS ("
+        "SELECT 1 FROM conversions WHERE at = ? AND from_code = ? AND to_code = ? "
+        "AND amount = ? AND rate = ?)");
+
+    int affected = 0;
+    const bool ok = runBatch(skipDuplicates ? unique : plain, records.size(),
+                             [&](QSqlQuery &q, int i) {
+                                 const ConversionRecord &r = records.at(i);
+                                 const QString at = r.at.toString(Qt::ISODate);
+                                 q.bindValue(0, at);
+                                 q.bindValue(1, r.from);
+                                 q.bindValue(2, r.to);
+                                 q.bindValue(3, r.amount);
+                                 q.bindValue(4, r.rate);
+                                 q.bindValue(5, r.result);
+                                 if (skipDuplicates) {
+                                     q.bindValue(6, at);
+                                     q.bindValue(7, r.from);
+                                     q.bindValue(8, r.to);
+                                     q.bindValue(9, r.amount);
+                                     q.bindValue(10, r.rate);
+                                 }
+                             },
+                             error, &affected);
+    if (ok && inserted)
+        *inserted = affected;
+    return ok;
 }
 
 bool DbManager::loadConversions(QList<ConversionRecord> *records, QString *error) const
