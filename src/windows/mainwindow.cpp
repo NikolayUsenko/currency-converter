@@ -138,6 +138,9 @@ void MainWindow::createActions()
     m_sendAllAction = new QAction(tr("&Отправить курсы узлам"), this);
     connect(m_sendAllAction, &QAction::triggered, this, &MainWindow::onSendAllRates);
 
+    m_compareAction = new QAction(tr("&Сравнить форматы журнала…"), this);
+    connect(m_compareAction, &QAction::triggered, this, &MainWindow::onCompareFormats);
+
     m_quitAction = new QAction(tr("&Выход"), this);
     connect(m_quitAction, &QAction::triggered, this, &QWidget::close);
 
@@ -192,7 +195,19 @@ void MainWindow::createMenus()
     exportMenu->addAction(m_exportCsvAction);
     exportMenu->addAction(m_exportJsonAction);
     exportMenu->addAction(m_exportBinaryAction);
+    exportMenu->addSeparator();
+    QMenu *journalExportMenu = exportMenu->addMenu(tr("Журнал конвертаций"));
+    QMenu *journalImportMenu = importMenu->addMenu(tr("Журнал конвертаций"));
+    importMenu->insertSeparator(journalImportMenu->menuAction());
+    // Три формата: действия создаются в цикле, формат передаётся в слот через лямбду
+    for (ExchangeIO::Format format : {ExchangeIO::Format::Json, ExchangeIO::Format::Xml,
+                                      ExchangeIO::Format::Csv}) {
+        const QString name = ExchangeIO::formatName(format) + QStringLiteral("…");
+        journalExportMenu->addAction(name, this, [this, format] { exportJournal(format); });
+        journalImportMenu->addAction(name, this, [this, format] { importJournal(format); });
+    }
     fileMenu->addAction(m_generateAction);
+    fileMenu->addAction(m_compareAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_quitAction);
 
@@ -913,6 +928,112 @@ void MainWindow::onShowJournal()
     // Диалог на стеке: его модель будет уничтожена раньше, чем закроется соединение
     HistoryDialog dialog(m_db->connection(), this);
     dialog.exec();
+}
+
+void MainWindow::exportJournal(ExchangeIO::Format format)
+{
+    if (!m_db) {
+        notify(tr("Журнал недоступен: база данных не открыта"), NotificationWidget::Kind::Warning);
+        return;
+    }
+    QList<ConversionRecord> records;
+    QString error;
+    if (!m_db->loadConversions(&records, &error)) {
+        warn(error);
+        return;
+    }
+    if (records.isEmpty()) {
+        notify(tr("Журнал пуст: экспортировать нечего"), NotificationWidget::Kind::Warning);
+        return;
+    }
+    const QString path = chooseExportPath(
+        tr("Экспорт журнала в %1").arg(ExchangeIO::formatName(format)),
+        QStringLiteral("journal.") + ExchangeIO::suffix(format),
+        ExchangeIO::fileFilter(format), ExchangeIO::suffix(format));
+    if (path.isEmpty())
+        return;
+
+    const IoStats stats = ExchangeIO::save(format, path, records);
+    if (!stats.ok) {
+        warn(stats.error);
+        return;
+    }
+    notify(tr("Журнал экспортирован (%1): записей %2, %3 байт, %4 мс")
+               .arg(ExchangeIO::formatName(format)).arg(stats.records).arg(stats.bytes).arg(stats.elapsedMs));
+}
+
+void MainWindow::importJournal(ExchangeIO::Format format)
+{
+    if (!m_db) {
+        notify(tr("Журнал недоступен: база данных не открыта"), NotificationWidget::Kind::Warning);
+        return;
+    }
+    const QString path = chooseImportPath(
+        tr("Импорт журнала из %1").arg(ExchangeIO::formatName(format)),
+        ExchangeIO::fileFilter(format) + tr(";;Все файлы (*)"));
+    if (path.isEmpty())
+        return;
+
+    QList<ConversionRecord> records;
+    const IoStats stats = ExchangeIO::load(format, path, &records);
+    if (!stats.ok) {
+        warn(stats.error);   // файл с ошибкой отвергается целиком, журнал не меняется
+        return;
+    }
+    int inserted = 0;
+    QString error;
+    if (!m_db->addConversions(records, &error, &inserted, /*skipDuplicates=*/true)) {
+        warn(error);
+        return;
+    }
+    notify(tr("Журнал импортирован (%1): добавлено %2 из %3, повторы пропущены")
+               .arg(ExchangeIO::formatName(format)).arg(inserted).arg(stats.records));
+}
+
+void MainWindow::onCompareFormats()
+{
+    QList<ConversionRecord> records;
+    QString error;
+    if (m_db)
+        m_db->loadConversions(&records, &error);
+
+    // Сравнение на трёх записях ничего не показывает: при коротком журнале берём тестовый набор
+    bool synthetic = false;
+    if (records.size() < COMPARE_MIN_RECORDS) {
+        synthetic = true;
+        records.clear();
+        const QDateTime base = QDateTime::currentDateTime();
+        for (int i = 0; i < COMPARE_SAMPLE_RECORDS; ++i)
+            records.append({base.addSecs(i), QStringLiteral("USD"), QStringLiteral("RUB"),
+                            1.0 + i % 100, 92.5, (1.0 + i % 100) * 92.5});
+    }
+
+    const QList<ExchangeIO::FormatReport> reports = ExchangeIO::compare(records, &error);
+    if (reports.isEmpty()) {
+        warn(error);
+        return;
+    }
+
+    QString html = tr("<p>Записей: <b>%1</b>%2</p><table cellpadding='4'>"
+                      "<tr><th align='left'>Формат</th><th align='right'>Размер, КБ</th>"
+                      "<th align='right'>Запись, мс</th><th align='right'>Чтение, мс</th></tr>")
+                       .arg(records.size())
+                       .arg(synthetic ? tr(" (тестовый набор: в журнале мало записей)") : QString());
+    for (const ExchangeIO::FormatReport &r : reports) {
+        html += QStringLiteral("<tr><td>%1</td><td align='right'>%2</td><td align='right'>%3</td>"
+                               "<td align='right'>%4</td></tr>")
+                    .arg(ExchangeIO::formatName(r.format))
+                    .arg(r.write.bytes / 1024.0, 0, 'f', 1)
+                    .arg(r.write.elapsedMs)
+                    .arg(r.write.ok && r.read.ok ? QString::number(r.read.elapsedMs) : tr("ошибка"));
+    }
+    html += QStringLiteral("</table>");
+
+    QMessageBox box(this);
+    box.setWindowTitle(tr("Сравнение форматов журнала"));
+    box.setTextFormat(Qt::RichText);
+    box.setText(html);
+    box.exec();
 }
 
 void MainWindow::onFind()

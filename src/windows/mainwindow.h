@@ -10,6 +10,7 @@
 #include "notifications.h"
 #include "apiclient.h"
 #include "conversionrecord.h"
+#include "exchangeio.h"
 #include "rate.h"
 
 class QAction;
@@ -63,6 +64,9 @@ private slots:
     void onFind();
     void onConversionLogged(const ConversionRecord &record);
     void onShowJournal();
+    void exportJournal(ExchangeIO::Format format);
+    void importJournal(ExchangeIO::Format format);
+    void onCompareFormats();
     void onToggleSync(bool enabled);
     void onDiscoverPeers();
     void onConnectPeer();
@@ -138,6 +142,8 @@ private:
     static constexpr int PROGRESS_HEIGHT = 14;
     static constexpr int SAMPLE_ROWS = 250000;   // ~11 МБ тестового CSV
     static constexpr int HISTORY_DAYS = 30;
+    static constexpr int COMPARE_MIN_RECORDS = 100;      // меньше — сравнение на тестовом наборе
+    static constexpr int COMPARE_SAMPLE_RECORDS = 5000;
     static constexpr int RATES_TICK_MS = 60 * 1000;           // раз в минуту: возраст данных и проверка срока
     static constexpr int RATES_MAX_AGE_SEC = 60 * 60;         // курсы старше часа считаются устаревшими
     static constexpr int STARTUP_REFRESH_DELAY_MS = 500;      // пауза перед автообновлением при запуске
@@ -157,6 +163,7 @@ private:
     QAction *m_saveAction = nullptr;
     QAction *m_findAction = nullptr;
     QAction *m_journalAction = nullptr;
+    QAction *m_compareAction = nullptr;
     QAction *m_syncAction = nullptr;
     QAction *m_discoverAction = nullptr;
     QAction *m_connectAction = nullptr;
