@@ -1351,7 +1351,7 @@ void MainWindow::onAbout()
     if (!m_aboutDialog) {
         m_aboutDialog = new FadeDialog(
             tr("О программе"),
-            tr("<b>Конвертер валют v0.3</b><br>Курсы ЦБ РФ.<br>"
+            tr("<b>Конвертер валют v0.4</b><br>Курсы ЦБ РФ.<br>"
                "Сквозной проект, Qt + C++17."),
             this);
     }
