@@ -88,15 +88,19 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Таймер для периодического обновления курсов
     m_ratesTimer = new QTimer(this);
-    m_ratesTimer->setInterval(RATES_REFRESH_MS);   // курсы ЦБ меняются раз в сутки: опрос раз в час
+    m_ratesTimer->setInterval(RATES_TICK_MS);
 
-    // Подключение сигнала timeout() к лямбда-слоту
+    // Каждую минуту обновляем возраст данных в статус-баре и решаем, пора ли грузить курсы
     connect(m_ratesTimer, &QTimer::timeout, this, [this]() {
-        onRefreshRates();
+        updateDataLabel();
+        maybeAutoRefresh();
     });
 
     // Запуск таймера
     m_ratesTimer->start();
+
+    // При запуске курсы обновляются сразу, если сохранённые устарели
+    QTimer::singleShot(STARTUP_REFRESH_DELAY_MS, this, &MainWindow::maybeAutoRefresh);
 }
 
 MainWindow::~MainWindow() = default;
@@ -118,6 +122,11 @@ void MainWindow::createActions()
     m_journalAction = new QAction(tr("&Журнал конвертаций…"), this);
     m_journalAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+J")));
     connect(m_journalAction, &QAction::triggered, this, &MainWindow::onShowJournal);
+
+    m_autoUpdateAction = new QAction(tr("&Автоматически обновлять курсы"), this);
+    m_autoUpdateAction->setCheckable(true);
+    m_autoUpdateAction->setChecked(Settings::autoUpdate());
+    connect(m_autoUpdateAction, &QAction::toggled, this, [](bool on) { Settings::setAutoUpdate(on); });
 
     m_syncAction = new QAction(tr("&Синхронизация между экземплярами"), this);
     m_syncAction->setCheckable(true);   // переключатель «включена / выключена»
@@ -189,6 +198,7 @@ void MainWindow::createMenus()
 
     QMenu *ratesMenu = menuBar()->addMenu(tr("&Курсы"));
     ratesMenu->addAction(m_refreshAction);
+    ratesMenu->addAction(m_autoUpdateAction);
     ratesMenu->addAction(m_findAction);
     ratesMenu->addAction(m_deleteAction);
 
@@ -467,14 +477,12 @@ void MainWindow::setupAutosave()
             notify(tr("Автосохранение не удалось: %1").arg(error), NotificationWidget::Kind::Warning);
     });
 
-    // Счётчик курсов в статус-баре следует за размером модели
-    auto updateCount = [this] {
-        m_dataLabel->setText(tr("Курсов в списке: %1").arg(m_model->rowCount()));
-    };
+    // Подпись в статус-баре следует за размером модели
+    auto updateCount = [this] { updateDataLabel(); };
     connect(m_model, &QAbstractItemModel::rowsInserted, this, updateCount);
     connect(m_model, &QAbstractItemModel::rowsRemoved, this, updateCount);
     connect(m_model, &QAbstractItemModel::modelReset, this, updateCount);
-    updateCount();
+    updateDataLabel();
 
     // Любое изменение модели запускает отсчёт заново
     auto schedule = [this] { m_autosaveTimer->start(); };
@@ -563,6 +571,48 @@ void MainWindow::onNew()
 }
 
 // Заглушка: однажды здесь появится загрузка курсов
+QString MainWindow::ageText(const QDateTime &time)
+{
+    const qint64 seconds = time.secsTo(QDateTime::currentDateTime());
+    if (seconds < 60)
+        return tr("только что");
+    if (seconds < 3600)
+        return tr("%1 мин назад").arg(seconds / 60);
+    if (seconds < 86400)
+        return tr("%1 ч назад").arg(seconds / 3600);
+    return tr("%1 дн. назад").arg(seconds / 86400);
+}
+
+bool MainWindow::ratesAreStale() const
+{
+    const QDateTime last = Settings::lastUpdate();
+    return !last.isValid() || last.secsTo(QDateTime::currentDateTime()) >= RATES_MAX_AGE_SEC;
+}
+
+void MainWindow::updateDataLabel()
+{
+    const QDateTime last = Settings::lastUpdate();
+    const QString source = last.isValid() ? tr("ЦБ РФ, %1").arg(ageText(last))
+                                          : tr("тестовые данные");
+    m_dataLabel->setText(tr("Курсов: %1 · %2").arg(m_model->rowCount()).arg(source));
+    m_dataLabel->setToolTip(last.isValid()
+                                ? tr("Последнее обновление: %1").arg(last.toString(QStringLiteral("dd.MM.yyyy HH:mm")))
+                                : tr("Курсы ещё не загружались из сети"));
+}
+
+void MainWindow::maybeAutoRefresh()
+{
+    // Условия по порядку: разрешено пользователем, ничего не идёт, данные устарели,
+    // и с прошлой попытки прошёл срок (иначе без сети сообщение об ошибке повторялось бы каждую минуту)
+    if (!Settings::autoUpdate() || busy() || !ratesAreStale())
+        return;
+    const QDateTime now = QDateTime::currentDateTime();
+    if (m_lastAttempt.isValid() && m_lastAttempt.secsTo(now) < RATES_MAX_AGE_SEC)
+        return;
+    m_lastAttempt = now;
+    onRefreshRates();
+}
+
 void MainWindow::setupApi()
 {
     m_api = new ApiClient(this);
@@ -620,6 +670,8 @@ void MainWindow::onApiSnapshot(const DailySnapshot &snapshot)
     if (m_apiDays == 0) {
         m_apiLatest = snapshot.date;
         m_apiNewCurrencies = m_model->upsertRates(snapshot.rates).added;
+        Settings::setLastUpdate(QDateTime::currentDateTime());   // свежие курсы уже в списке
+        updateDataLabel();
     }
     ++m_apiDays;
     if (m_db) {
@@ -647,7 +699,12 @@ void MainWindow::onApiFailed(const QString &message)
     statusBar()->clearMessage();
     if (m_apiDays > 0)
         updateChart();   // часть данных уже получена и записана
-    notify(tr("Не удалось обновить курсы: %1").arg(message), NotificationWidget::Kind::Warning);
+    // Без новых данных остаются сохранённые: сообщаем, насколько они свежие
+    const QDateTime last = Settings::lastUpdate();
+    const QString tail = (m_apiDays == 0 && last.isValid())
+            ? tr(". Используются сохранённые курсы (%1)").arg(ageText(last))
+            : QString();
+    notify(tr("Не удалось обновить курсы: %1%2").arg(message, tail), NotificationWidget::Kind::Warning);
 }
 
 void MainWindow::onApiCancelled()
@@ -750,6 +807,10 @@ void MainWindow::setupSync()
         statusBar()->showMessage(tr("Сеть: %1").arg(message), STATUS_TIMEOUT_MS);
     });
     updateSyncStatus();
+
+    // Если синхронизация была включена в прошлый раз, включаем её снова
+    if (Settings::syncEnabled())
+        QTimer::singleShot(0, this, [this] { m_syncAction->setChecked(true); });
 }
 
 void MainWindow::updateSyncStatus()
@@ -775,6 +836,7 @@ void MainWindow::onToggleSync(bool enabled)
 {
     if (!enabled) {
         m_sync->disable();
+        Settings::setSyncEnabled(false);
         notify(tr("Синхронизация выключена"));
         return;
     }
@@ -783,10 +845,12 @@ void MainWindow::onToggleSync(bool enabled)
         // Включить не удалось (порты заняты, нет прав): возвращаем переключатель обратно
         QSignalBlocker blocker(m_syncAction);
         m_syncAction->setChecked(false);
+        Settings::setSyncEnabled(false);
         warn(error);
         updateSyncStatus();
         return;
     }
+    Settings::setSyncEnabled(true);
     notify(tr("Синхронизация включена, порт %1").arg(m_sync->transport()->chatPort()));
 }
 

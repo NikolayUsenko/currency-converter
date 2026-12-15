@@ -101,6 +101,10 @@ private:
     QString dataFilePath() const;     // файл, за которым следит watcher
     QDateTime lastOwnWrite() const;   // время нашей последней записи в него
     void setupAutosave();     // отложенное автосохранение при изменении модели
+    void updateDataLabel();   // «Курсов: N · источник, возраст»
+    void maybeAutoRefresh();  // загрузка только если курсы устарели
+    bool ratesAreStale() const;
+    static QString ageText(const QDateTime &time);
     void setupApi();          // HTTP-клиент курсов ЦБ РФ и его сигналы
     bool busy() const;        // идёт фоновый импорт или загрузка курсов
     void beginBusy();         // показать спиннер и прогресс в статус-баре
@@ -134,7 +138,9 @@ private:
     static constexpr int PROGRESS_HEIGHT = 14;
     static constexpr int SAMPLE_ROWS = 250000;   // ~11 МБ тестового CSV
     static constexpr int HISTORY_DAYS = 30;
-    static constexpr int RATES_REFRESH_MS = 60 * 60 * 1000;   // проверка обновления раз в час
+    static constexpr int RATES_TICK_MS = 60 * 1000;           // раз в минуту: возраст данных и проверка срока
+    static constexpr int RATES_MAX_AGE_SEC = 60 * 60;         // курсы старше часа считаются устаревшими
+    static constexpr int STARTUP_REFRESH_DELAY_MS = 500;      // пауза перед автообновлением при запуске
     static constexpr int CODE_LENGTH = 3;
     static constexpr int CODE_FIELD_WIDTH = 70;
     static constexpr double RATE_MIN = 0.0001;
@@ -146,6 +152,7 @@ private:
     QAction *m_newAction = nullptr;
     QAction *m_quitAction = nullptr;
     QAction *m_refreshAction = nullptr;
+    QAction *m_autoUpdateAction = nullptr;
     QAction *m_deleteAction = nullptr;
     QAction *m_saveAction = nullptr;
     QAction *m_findAction = nullptr;
@@ -172,6 +179,7 @@ private:
     QLabel *m_syncLabel = nullptr;       // состояние синхронизации между экземплярами
     RateSync *m_sync = nullptr;          // синхронизация курсов по UDP (ЛР12)
     ApiClient *m_api = nullptr;                     // загрузка курсов по HTTP (ЛР13)
+    QDateTime m_lastAttempt;                        // последняя попытка автообновления
     int m_apiDays = 0;                              // дней получено за текущую загрузку
     int m_apiNewCurrencies = 0;                     // новых валют за текущую загрузку
     QDate m_apiLatest;                              // дата самых свежих курсов
