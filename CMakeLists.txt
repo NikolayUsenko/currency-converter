@@ -12,9 +12,13 @@ file(GLOB_RECURSE app_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM app_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 # Object linkage keeps the Qt meta-object code and the embedded resource
 # initializer available both to the real application and to UI tests.
-add_library(currency_app OBJECT ${app_sources} resources/currency.qrc)
+add_library(currency_app STATIC ${app_sources})
 target_compile_definitions(currency_app PUBLIC CURRENCY_CONVERTER_VERSION="${PROJECT_VERSION}")
-qt_add_executable(CurrencyConverter src/main.cpp)
+qt_add_executable(
+    CurrencyConverter
+    src/main.cpp
+    resources/currency.qrc
+)
 target_link_libraries(CurrencyConverter PRIVATE currency_app)
 set_target_properties(CurrencyConverter PROPERTIES WIN32_EXECUTABLE ON)
 target_link_libraries(currency_app PUBLIC Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Concurrent)
@@ -84,7 +88,11 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(test_deploy_resources tests/deploy_resources.cpp)
+    add_executable(
+    test_deploy_resources
+    tests/deploy_resources.cpp
+    resources/currency.qrc
+)
     target_link_libraries(test_deploy_resources PRIVATE currency_app)
     add_test(NAME deploy_resources_sqlite COMMAND test_deploy_resources)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
