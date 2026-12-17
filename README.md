@@ -6,7 +6,7 @@
 
 ## Сборка и запуск
 
-Основная сборка — CMake, C++17 и Qt 6.4+ (Widgets, Concurrent, Sql, Network,
+Основная сборка — CMake 3.21+, C++17 и Qt 6.4+ (Widgets, Concurrent, Sql, Network,
 драйвер QSQLITE; Qt Test при включённых тестах). Для Qt Creator откройте
 `CMakeLists.txt` и выберите комплект Desktop Qt. Прежний `CurrencyConverter.pro`
 оставлен как дополнительный способ сборки.

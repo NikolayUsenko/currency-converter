@@ -1473,8 +1473,8 @@ void MainWindow::onAbout()
     if (!m_aboutDialog) {
         m_aboutDialog = new FadeDialog(
             tr("О программе"),
-            tr("<b>Конвертер валют v0.4</b><br>Курсы ЦБ РФ.<br>"
-               "Сквозной проект, Qt + C++17."),
+            tr("<b>Конвертер валют v%1</b><br>Курсы ЦБ РФ.<br>"
+               "Qt + C++17.").arg(QCoreApplication::applicationVersion()),
             this);
     }
     m_aboutDialog->showAnimated();

@@ -1,5 +1,6 @@
 #include "apiclient.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -54,7 +55,7 @@ void ApiClient::request(const QUrl &url)
 {
     qDebug().noquote() << "[API] GET" << url.toString();
     QNetworkRequest req(url);
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("CurrencyConverter/0.4"));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("CurrencyConverter/") + QCoreApplication::applicationVersion());
     req.setRawHeader("Accept", "application/json");
     req.setTransferTimeout(TIMEOUT_MS);   // без таймаута зависший сервер держал бы запрос вечно
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,

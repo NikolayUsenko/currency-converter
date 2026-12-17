@@ -11,6 +11,9 @@ TARGET = CurrencyConverter
 
 TEMPLATE = app
 
+RESOURCES += resources/currency.qrc
+win32: RC_ICONS = resources/currency.ico
+
 INCLUDEPATH += src/windows src/core src/models src/widgets src/storage src/threads src/network src/api src/platform
 
 SOURCES += \
