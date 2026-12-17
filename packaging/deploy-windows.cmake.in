@@ -1,5 +1,15 @@
 set(stage "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}")
-execute_process(COMMAND "@WINDEPLOYQT@" --release --compiler-runtime --no-translations
+if("@MSVC@")
+    set(runtime_flag --no-compiler-runtime) # CMake installs app-local MSVC CRT DLLs.
+    foreach(dll IN ITEMS msvcp140.dll vcruntime140.dll)
+        if(NOT EXISTS "${stage}/${dll}")
+            message(FATAL_ERROR "Missing app-local MSVC runtime: ${dll}")
+        endif()
+    endforeach()
+else()
+    set(runtime_flag --compiler-runtime)
+endif()
+execute_process(COMMAND "@WINDEPLOYQT@" --release ${runtime_flag} --no-translations
                         --dir "${stage}" "${stage}/CurrencyConverter.exe"
                 COMMAND_ERROR_IS_FATAL ANY)
 foreach(plugin IN ITEMS platforms/qwindows.dll sqldrivers/qsqlite.dll)

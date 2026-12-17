@@ -62,7 +62,7 @@ jobs:
           if ($zip.Count -ne 1) { throw 'Expected one portable archive' }
           $stage = Join-Path $env:RUNNER_TEMP currency-portable
           Expand-Archive $zip[0].FullName $stage
-          foreach ($file in 'CurrencyConverter.exe','platforms/qwindows.dll','sqldrivers/qsqlite.dll') {
+          foreach ($file in 'CurrencyConverter.exe','platforms/qwindows.dll','sqldrivers/qsqlite.dll','msvcp140.dll','vcruntime140.dll') {
             if (!(Test-Path (Join-Path $stage $file))) { throw "Missing $file" }
           }
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
