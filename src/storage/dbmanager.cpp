@@ -1,4 +1,5 @@
 #include "dbmanager.h"
+#include "validation.h"
 
 #include <QDebug>
 #include <QDir>
@@ -234,6 +235,12 @@ bool DbManager::loadRates(QList<Rate> *rates, QString *error) const
 
 bool DbManager::replaceRates(const QList<Rate> &rates, QString *error)
 {
+    for (const Rate &r : rates) {
+        if (!Validation::isQuote(r.code, r.value)) {
+            setError(error, QStringLiteral("Некорректный курс: таблица не изменена"));
+            return false;
+        }
+    }
     QSqlDatabase db = connection();
     if (!db.isOpen()) {
         setError(error, QStringLiteral("База не открыта"));
@@ -290,6 +297,12 @@ bool DbManager::saveSnapshot(const QDate &date, const QList<Rate> &rates, QStrin
         setError(error, QStringLiteral("Некорректная дата снимка курсов"));
         return false;
     }
+    for (const Rate &r : rates) {
+        if (!Validation::isQuote(r.code, r.value)) {
+            setError(error, QStringLiteral("Некорректный курс: снимок не сохранён"));
+            return false;
+        }
+    }
     const QString day = date.toString(Qt::ISODate);
     return runBatch(QStringLiteral("INSERT OR REPLACE INTO rate_history (code, date, value) VALUES (?, ?, ?)"),
                     rates.size(),
@@ -326,6 +339,15 @@ QList<RatePoint> DbManager::history(const QString &code, int days) const
 bool DbManager::addConversions(const QList<ConversionRecord> &records, QString *error,
                                int *inserted, bool skipDuplicates)
 {
+    if (inserted)
+        *inserted = 0;
+    for (const ConversionRecord &r : records) {
+        const QString reason = Validation::recordError(r);
+        if (!reason.isEmpty()) {
+            setError(error, QStringLiteral("Конвертация не записана: %1").arg(reason));
+            return false;
+        }
+    }
     const QString plain = QStringLiteral(
         "INSERT INTO conversions (at, from_code, to_code, amount, rate, result) "
         "VALUES (?, ?, ?, ?, ?, ?)");

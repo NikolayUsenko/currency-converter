@@ -14,7 +14,7 @@ public:
      * @param amount    сумма в исходной валюте
      * @param fromRate  курс исходной валюты (руб. за 1 ед.)
      * @param toRate    курс целевой валюты (руб. за 1 ед.)
-     * @param ok        false, если курс некорректен (<= 0); может быть nullptr
+     * @param ok        false при некорректной сумме, курсе или непредставимом результате; может быть nullptr
      * @return сумма в целевой валюте или 0 при ошибке
      */
     static double convert(double amount, double fromRate, double toRate,

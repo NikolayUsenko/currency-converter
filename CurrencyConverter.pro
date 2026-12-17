@@ -11,6 +11,8 @@ INCLUDEPATH += src/windows src/core src/models src/widgets src/storage src/threa
 SOURCES += \
     src/main.cpp \
     src/api/apiclient.cpp \
+    src/core/applog.cpp \
+    src/widgets/amountvalidator.cpp \
     src/core/converter.cpp \
     src/core/sampledata.cpp \
     src/models/ratedelegate.cpp \
@@ -37,6 +39,9 @@ SOURCES += \
 
 HEADERS += \
     src/api/apiclient.h \
+    src/core/applog.h \
+    src/core/validation.h \
+    src/widgets/amountvalidator.h \
     src/core/converter.h \
     src/core/rate.h \
     src/core/sampledata.h \

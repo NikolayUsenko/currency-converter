@@ -2,6 +2,7 @@
 
 #include "adaptivefield.h"
 #include "converter.h"
+#include "amountvalidator.h"
 #include "numericfilter.h"
 #include "ratemodel.h"
 
@@ -10,14 +11,13 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QRegularExpression>
-#include <QRegularExpressionValidator>
 #include <QVBoxLayout>
 
 ConverterForm::ConverterForm(RateModel *model, QWidget *parent)
     : QWidget(parent)
     , m_model(model)
 {
+    Q_ASSERT_X(m_model, "ConverterForm", "the currency model must outlive the form");
     setupUi();
 }
 
@@ -41,8 +41,7 @@ void ConverterForm::setupUi()
     m_amount->setHorizontalPolicy(QSizePolicy::Expanding);
     m_amount->setVerticalPolicy(QSizePolicy::Fixed);
     m_amount->setPlaceholderText(tr("Например, 100"));
-    m_amount->setValidator(new QRegularExpressionValidator(
-        QRegularExpression(QStringLiteral("\\d{0,12}([.,]\\d{0,4})?")), m_amount));
+    m_amount->setValidator(new AmountValidator(m_amount));
     form->addRow(tr("&Сумма:"), m_amount);
 
     // Фильтр событий даёт обратную связь («почему символ не вводится»),
@@ -106,6 +105,7 @@ void ConverterForm::setupUi()
     connect(m_amount, &QLineEdit::returnPressed, this, &ConverterForm::logCurrent);
 
     // Модель изменилась (правка курса, добавление, удаление) -> пересчитать
+    connect(m_model, &QAbstractItemModel::modelReset, this, &ConverterForm::recalculate);
     connect(m_model, &QAbstractItemModel::dataChanged, this, &ConverterForm::recalculate);
     connect(m_model, &QAbstractItemModel::rowsInserted, this, &ConverterForm::recalculate);
     connect(m_model, &QAbstractItemModel::rowsRemoved, this, &ConverterForm::recalculate);
@@ -144,22 +144,24 @@ void ConverterForm::recalculate()
     // Подсказка с курсом пары: сколько целевой валюты стоит 1 исходная
     bool ok = false;
     const double pair = Converter::convert(1.0, from.value, to.value, &ok);
+    ok = ok && !from.code.isEmpty() && !to.code.isEmpty();
     m_hint->setText(ok ? tr("1 %1 = %2 %3").arg(from.code).arg(pair, 0, 'f', 4).arg(to.code)
                        : tr("Нет курса для выбранной пары"));
 
-    // Запятая в русской раскладке -> точка для QString::toDouble
-    QString text = m_amount->text();
-    text.replace(',', '.');
-    bool amountOk = false;
-    const double amount = text.toDouble(&amountOk);
-    if (!ok || !amountOk || amount > MAX_AMOUNT) {
+    double amount = 0.0;
+    const bool ready = ok && AmountValidator::parse(m_amount->text(), &amount);
+    bool resultOk = false;
+    const double result = ready ? Converter::convert(amount, from.value, to.value, &resultOk) : 0.0;
+    if (!resultOk) {
+        if (ready)
+            m_hint->setText(tr("Результат не помещается в числовой диапазон"));
+        else if (ok && !m_amount->text().isEmpty())
+            m_hint->setText(tr("Введите сумму: до 12 цифр и до 4 знаков после точки или запятой"));
         m_result->clear();
         m_currentValid = false;
         m_logButton->setEnabled(false);
         return;
     }
-
-    const double result = Converter::convert(amount, from.value, to.value);
     m_result->setText(QString::number(result, 'f', RESULT_DECIMALS));
 
     // Запоминаем пересчёт: в журнал попадёт ровно то, что видит пользователь

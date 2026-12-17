@@ -1,4 +1,5 @@
 #include "exchangeio.h"
+#include "validation.h"
 
 #include <QDebug>
 #include <QElapsedTimer>
@@ -7,7 +8,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <QXmlStreamReader>
@@ -20,12 +20,6 @@ constexpr int JSON_VERSION = 1;
 QString number(double value)
 {
     return QString::number(value, 'g', 12);   // без хвоста нулей, точность хватает для курсов
-}
-
-const QRegularExpression &codeRe()
-{
-    static const QRegularExpression re(QStringLiteral("^[A-Z]{3}$"));
-    return re;
 }
 
 bool parseNumber(const QString &text, double *out)
@@ -84,13 +78,7 @@ QString ExchangeIO::fileFilter(Format format)
 
 QString ExchangeIO::validate(const ConversionRecord &r)
 {
-    if (!r.at.isValid())
-        return QStringLiteral("некорректное время");
-    if (!codeRe().match(r.from).hasMatch() || !codeRe().match(r.to).hasMatch())
-        return QStringLiteral("некорректный код валюты");
-    if (r.amount < 0.0 || r.rate <= 0.0 || r.result < 0.0)
-        return QStringLiteral("недопустимое число (сумма и результат не меньше 0, курс больше 0)");
-    return QString();
+    return Validation::recordError(r);
 }
 
 IoStats ExchangeIO::save(Format format, const QString &path, const QList<ConversionRecord> &records)

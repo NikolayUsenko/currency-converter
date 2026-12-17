@@ -1,4 +1,5 @@
 #include "ratemodel.h"
+#include "validation.h"
 
 #include <QDebug>
 
@@ -40,12 +41,13 @@ QVariant RateModel::data(const QModelIndex &index, int role) const
 
 bool RateModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
-    if (!index.isValid() || role != Qt::EditRole)
+    if (!index.isValid() || index.model() != this || index.row() >= m_rates.size() ||
+        index.column() != 0 || role != Qt::EditRole || m_rates.at(index.row()).code == Currency::BASE_CODE)
         return false;
 
     bool ok = false;
     const double newValue = value.toDouble(&ok);
-    if (!ok || newValue <= 0.0)   // курс должен быть положительным числом
+    if (!ok || !Validation::isRate(newValue))   // курс должен быть положительным числом
         return false;
 
     m_rates[index.row()].value = newValue;
@@ -82,7 +84,7 @@ bool RateModel::removeRows(int row, int count, const QModelIndex &parent)
 
 bool RateModel::addRate(const Rate &rate)
 {
-    if (rate.code.isEmpty() || rate.value <= 0.0 || m_rowByCode.contains(rate.code))
+    if (!Validation::isQuote(rate.code, rate.value) || m_rowByCode.contains(rate.code))
         return false;
 
     const int row = m_rates.size();
@@ -97,8 +99,18 @@ bool RateModel::addRate(const Rate &rate)
 void RateModel::setRates(const QList<Rate> &rates)
 {
     beginResetModel();
-    m_rates = rates;
-    rebuildIndex();
+    m_rates.clear();
+    m_rowByCode.clear();
+    for (Rate r : rates) {
+        if (r.code == Currency::BASE_CODE)
+            r.value = 1.0;  // восстанавливаем неизменную базу даже из старого файла
+        if (!Validation::isQuote(r.code, r.value) || m_rowByCode.contains(r.code))
+            continue;
+        m_rowByCode.insert(r.code, m_rates.size());
+        m_rates.append(r);
+    }
+    if (m_rates.size() != rates.size())
+        qWarning() << "[MODEL] skipped invalid or duplicate rows:" << rates.size() - m_rates.size();
     endResetModel();
 }
 
@@ -120,7 +132,7 @@ RateModel::UpsertResult RateModel::upsertRates(const QList<Rate> &rates)
     for (Rate r : rates) {
         r.code = r.code.trimmed().toUpper();   // "usd" и "USD" — одна и та же валюта
         // Рубль всегда равен 1, мусорные строки не принимаем
-        if (r.code.isEmpty() || r.value <= 0.0 || r.code == Currency::BASE_CODE)
+        if (!Validation::isQuote(r.code, r.value) || r.code == Currency::BASE_CODE)
             continue;
 
         const int row = m_rowByCode.value(r.code, -1);
@@ -156,6 +168,7 @@ RateModel::UpsertResult RateModel::upsertRates(const QList<Rate> &rates)
         }
         endInsertRows();
     }
+    Q_ASSERT(m_rowByCode.size() == m_rates.size());
     return result;
 }
 

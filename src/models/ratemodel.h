@@ -44,7 +44,7 @@ public:
     bool removeRows(int row, int count,
                     const QModelIndex &parent = QModelIndex()) override;
 
-    // Добавляет курс в конец списка; false, если код пуст, курс <= 0 или код уже есть
+    // Добавляет курс в конец списка; false, при неверном коде, курсе или дубликате
     bool addRate(const Rate &rate);
     // Пакетное добавление/обновление: новые коды добавляются одним блоком
     // (один сигнал rowsInserted), существующие обновляются (один dataChanged).

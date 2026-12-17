@@ -532,10 +532,9 @@ QWidget *MainWindow::createRatesPanel()
     auto *inputRow = new QHBoxLayout();
     m_codeInput = new QLineEdit(panel);
     m_codeInput->setPlaceholderText(tr("Код"));
-    m_codeInput->setMaxLength(CODE_LENGTH);
     m_codeInput->setFixedWidth(CODE_FIELD_WIDTH);
     m_codeInput->setValidator(new QRegularExpressionValidator(
-        QRegularExpression(QStringLiteral("[A-Za-z]{0,3}")), m_codeInput));
+        QRegularExpression(QStringLiteral("[A-Za-z]{3}")), m_codeInput));
     m_nameInput = new QLineEdit(panel);
     m_nameInput->setPlaceholderText(tr("Название (необязательно)"));
     inputRow->addWidget(m_codeInput);
@@ -735,7 +734,7 @@ void MainWindow::onApiCancelled()
 void MainWindow::onAddRate()
 {
     const QString code = m_codeInput->text().trimmed().toUpper();
-    if (code.length() != CODE_LENGTH) {
+    if (!m_codeInput->hasAcceptableInput()) {
         statusBar()->showMessage(tr("Код валюты должен состоять из 3 латинских букв"),
                                  STATUS_TIMEOUT_MS);
         m_codeInput->setFocus();

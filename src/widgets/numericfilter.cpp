@@ -66,7 +66,7 @@ bool NumericFilter::eventFilter(QObject *watched, QEvent *event)
                 const QString clip = QGuiApplication::clipboard()->text().trimmed();
                 if (clip.isEmpty() || isNumber(clip))
                     return false;
-                emit inputBlocked(tr("вставка не числа: «%1»").arg(clip.left(20)));
+                emit inputBlocked(tr("в буфере обмена некорректная сумма"));
                 return true;
             }
             return false;
@@ -77,7 +77,7 @@ bool NumericFilter::eventFilter(QObject *watched, QEvent *event)
             const QString clip = QGuiApplication::clipboard()->text().trimmed();
             if (clip.isEmpty() || isNumber(clip))
                 return false;
-            emit inputBlocked(tr("вставка не числа: «%1»").arg(clip.left(20)));
+            emit inputBlocked(tr("в буфере обмена некорректная сумма"));
             return true;
         }
 

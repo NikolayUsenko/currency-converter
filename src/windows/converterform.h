@@ -59,7 +59,6 @@ private:
     static constexpr int MARGIN = 12;
     static constexpr int SPACING = 8;
     static constexpr int RESULT_DECIMALS = 2;
-    static constexpr double MAX_AMOUNT = 1e12;
 
     RateModel *m_model;                 // модель принадлежит MainWindow
     AdaptiveLineEdit *m_amount = nullptr;
