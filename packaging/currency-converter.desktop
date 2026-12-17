@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Currency Converter
+Name[ru]=Конвертер валют
+Comment=Convert amounts and track exchange rates
+Comment[ru]=Пересчёт сумм и просмотр курсов валют
+Exec=CurrencyConverter
+Icon=currency-converter
+Terminal=false
+Categories=Office;Finance;

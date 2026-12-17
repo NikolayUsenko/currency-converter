@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/currency">
+    <file>icon.png</file>
+    <file>about.txt</file>
+  </qresource>
+</RCC>

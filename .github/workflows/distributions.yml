@@ -1,0 +1,82 @@
+name: Build distributions
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qt6-base-dev libqt6sql6-sqlite qt6-qpa-plugins dpkg-dev ninja-build
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+      - run: cmake --build build --parallel 2
+      - run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Package and exercise the installed executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          cpack --config build/CPackConfig.cmake -G DEB -B dist
+          deb=(dist/*.deb)
+          dpkg-deb --info "${deb[0]}"
+          sudo apt-get install -y "./${deb[0]}"
+          test -f /usr/share/applications/currency-converter.desktop
+          test -s /usr/share/icons/hicolor/256x256/apps/currency-converter.png
+          export HOME="$(mktemp -d)" QT_QPA_PLATFORM=offscreen
+          /usr/bin/CurrencyConverter > "$RUNNER_TEMP/currency-linux.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          sleep 4
+          if ! kill -0 "$pid"; then cat "$RUNNER_TEMP/currency-linux.log"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CurrencyConverter-Ubuntu-amd64
+          path: dist/*.deb
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+      - run: cmake -S . -B build -A x64
+      - run: cmake --build build --config Release --parallel 2
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Package and run the unpacked executable without the Qt SDK on PATH
+        shell: pwsh
+        run: |
+          cpack --config build/CPackConfig.cmake -C Release -G ZIP -B dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = @(Get-ChildItem dist/*.zip)
+          if ($zip.Count -ne 1) { throw 'Expected one portable archive' }
+          $stage = Join-Path $env:RUNNER_TEMP currency-portable
+          Expand-Archive $zip[0].FullName $stage
+          foreach ($file in 'CurrencyConverter.exe','platforms/qwindows.dll','sqldrivers/qsqlite.dll') {
+            if (!(Test-Path (Join-Path $stage $file))) { throw "Missing $file" }
+          }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH,Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+          $exe = Join-Path $stage CurrencyConverter.exe
+          $p = Start-Process $exe -WorkingDirectory $stage -PassThru
+          try {
+            Start-Sleep 4
+            if ($p.HasExited) { throw "Application exited early: $($p.ExitCode)" }
+          } finally {
+            if (!$p.HasExited) { Stop-Process -Id $p.Id }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CurrencyConverter-Windows-x64
+          path: dist/*.zip
+          if-no-files-found: error

@@ -1,0 +1,12 @@
+set(stage "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}")
+execute_process(COMMAND "@WINDEPLOYQT@" --release --compiler-runtime --no-translations
+                        --dir "${stage}" "${stage}/CurrencyConverter.exe"
+                COMMAND_ERROR_IS_FATAL ANY)
+foreach(plugin IN ITEMS platforms/qwindows.dll sqldrivers/qsqlite.dll)
+    if(NOT EXISTS "${stage}/${plugin}")
+        message(FATAL_ERROR "Missing deployed plugin: ${plugin}")
+    endif()
+endforeach()
+if(NOT EXISTS "${stage}/tls/qschannelbackend.dll" AND NOT EXISTS "${stage}/tls/qopensslbackend.dll")
+    message(FATAL_ERROR "Missing Qt TLS backend")
+endif()
