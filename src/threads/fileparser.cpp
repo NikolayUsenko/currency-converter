@@ -1,4 +1,5 @@
 #include "fileparser.h"
+#include "validation.h"
 
 #include "csvformat.h"
 
@@ -55,7 +56,7 @@ bool FileParser::parseLine(const QString &line, Rate *out, QString *reason)
     valueText.replace(QLatin1Char(','), QLatin1Char('.'));
     bool ok = false;
     const double value = valueText.toDouble(&ok);
-    if (!ok || value <= 0.0) {
+    if (!ok || !Validation::isQuote(code.toUpper(), value)) {
         *reason = QStringLiteral("некорректный курс «%1»").arg(valueText);
         return false;
     }

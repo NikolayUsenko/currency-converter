@@ -2,10 +2,13 @@
 #include "converter.h"
 #include "converterform.h"
 #include "dbmanager.h"
+#include "fileparser.h"
 #include "ratemodel.h"
 #include "validation.h"
 
 #include <QLineEdit>
+#include <QTemporaryFile>
+#include <QSignalSpy>
 #include <QTest>
 #include <limits>
 
@@ -83,6 +86,23 @@ private slots:
         model.setRates({});
         amount->setText("100");
         QVERIFY(!form.currentConversion(nullptr));
+    }
+
+    void csvCountsOnlyUsableQuotes()
+    {
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        const QByteArray csv("code;name;value;date\nusd;Dollar;92.5;2026-01-01\n"
+                             "EUR;Euro;inf;2026-01-01\nCAD;Dollar;nan;2026-01-01\n"
+                             "RUB;Ruble;2;2026-01-01\n");
+        QCOMPARE(file.write(csv), qint64(csv.size()));
+        file.close();
+        FileParser parser;
+        QSignalSpy finished(&parser, &FileParser::finished);
+        parser.parse(file.fileName());
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(0).toInt(), 1);
+        QCOMPARE(finished.first().at(1).toInt(), 3);
     }
 
     void databaseRejectsBadBatch()
