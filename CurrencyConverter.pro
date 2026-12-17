@@ -1,12 +1,17 @@
 QT += widgets concurrent sql network
 
+linux:qtHaveModule(dbus):!contains(CONFIG, no_platform_dbus) {
+    QT += dbus
+    DEFINES += CC_HAVE_DBUS
+}
+
 CONFIG += c++17
 
 TARGET = CurrencyConverter
 
 TEMPLATE = app
 
-INCLUDEPATH += src/windows src/core src/models src/widgets src/storage src/threads src/network src/api
+INCLUDEPATH += src/windows src/core src/models src/widgets src/storage src/threads src/network src/api src/platform
 
 SOURCES += \
     src/main.cpp \
@@ -15,6 +20,7 @@ SOURCES += \
     src/widgets/amountvalidator.cpp \
     src/core/converter.cpp \
     src/core/sampledata.cpp \
+    src/platform/platformservices.cpp \
     src/models/ratedelegate.cpp \
     src/network/protocol.cpp \
     src/network/ratesync.cpp \
@@ -46,6 +52,7 @@ HEADERS += \
     src/core/rate.h \
     src/core/sampledata.h \
     src/core/settings.h \
+    src/platform/platformservices.h \
     src/models/ratedelegate.h \
     src/network/protocol.h \
     src/network/ratesync.h \

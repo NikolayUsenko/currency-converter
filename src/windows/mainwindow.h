@@ -23,6 +23,8 @@ class HotkeyFilter;
 class ImportManager;
 class SpinnerWidget;
 class QCloseEvent;
+class QMenu;
+class PlatformServices;
 class RateSync;
 class QFileSystemWatcher;
 class QProgressBar;
@@ -96,6 +98,10 @@ private slots:
 private:
     void createActions();
     void createMenus();
+    void setupPlatform();
+    void restoreFromTray();
+    void showPlatformReport();
+    void showShortcuts();
     void createToolBar();
     void createStatusBar();
     void createCentralWidget();
@@ -177,6 +183,10 @@ private:
     QAction *m_generateAction = nullptr;
     QAction *m_aboutAction = nullptr;
 
+    QAction *m_hideToTrayAction = nullptr;
+    PlatformServices *m_platform = nullptr;
+    QMenu *m_trayMenu = nullptr;
+
     QTimer *m_ratesTimer = nullptr;
     std::unique_ptr<DbManager> m_db;           // база SQLite (ЛР11); пуста, если открыть не удалось
     QFileSystemWatcher *m_watcher = nullptr;   // следит за файлом данных (ЛР10)
@@ -198,7 +208,7 @@ private:
     QString m_lastSampleFile;                       // последний созданный тестовый файл
     NotificationWidget *m_notification = nullptr;   // тосты об операциях
     FadeDialog *m_aboutDialog = nullptr;            // «О программе» с плавным появлением
-    HotkeyFilter *m_hotkeyFilter = nullptr;   // Ctrl+F на уровне приложения (ЛР7)
+    HotkeyFilter *m_hotkeyFilter = nullptr;   // Поиск на уровне приложения (ЛР7)
 
     ConverterForm *m_converterForm = nullptr;   // форма конвертации (ЛР4)
     ChartWidget *m_chart = nullptr;             // график курса (ЛР6)
@@ -206,7 +216,7 @@ private:
     QSplitter *m_splitter = nullptr;            // граница между формой и списком запоминается
     QSortFilterProxyModel *m_proxy = nullptr;   // фильтр между моделью и списком
     QListView *m_rateView = nullptr;   // список курсов, привязанный к модели
-    QLineEdit *m_searchEdit = nullptr; // поиск по коду и названию (Ctrl+F)
+    QLineEdit *m_searchEdit = nullptr; // поиск по коду и названию
     QLineEdit *m_codeInput = nullptr;
     QLineEdit *m_nameInput = nullptr;
     QDoubleSpinBox *m_valueInput = nullptr;

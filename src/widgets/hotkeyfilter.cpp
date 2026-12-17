@@ -3,6 +3,7 @@
 #include <QDebug>
 #include <QEvent>
 #include <QKeyEvent>
+#include <QKeySequence>
 
 HotkeyFilter::HotkeyFilter(QObject *parent)
     : QObject(parent)
@@ -17,8 +18,8 @@ bool HotkeyFilter::eventFilter(QObject * /*watched*/, QEvent *event)
         return false;
 
     auto *ke = static_cast<QKeyEvent *>(event);
-    if (ke->modifiers() == Qt::ControlModifier && ke->key() == Qt::Key_F) {
-        qDebug() << "[HOTKEY] Ctrl+F перехвачен на уровне приложения";
+    if (ke->matches(QKeySequence::Find)) {
+        qDebug() << "[HOTKEY] Сочетание для поиска перехвачено на уровне приложения";
         emit findRequested();
         return true;   // съесть: сочетание не уйдёт дальше и не сработает дважды
     }

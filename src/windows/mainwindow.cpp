@@ -14,6 +14,7 @@
 #include "ratemodel.h"
 #include "ratesync.h"
 #include "sampledata.h"
+#include "platformservices.h"
 #include "settings.h"
 #include "spinner.h"
 
@@ -50,6 +51,8 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyle>
+#include <QSystemTrayIcon>
 #include <QToolBar>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -70,6 +73,7 @@ MainWindow::MainWindow(QWidget *parent)
     createToolBar();
     createStatusBar();
     createCentralWidget();
+    setupPlatform();
 
     setupImport();
     setupApi();
@@ -81,7 +85,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_notification = new NotificationWidget(this);
 
     // Фильтр на qApp видит клавиши раньше всех и работает при любом фокусе.
-    // У действия «Найти» нет собственного shortcut, чтобы Ctrl+F не сработал дважды
+    // У действия «Найти» нет собственного shortcut, чтобы сочетание не сработало дважды
     m_hotkeyFilter = new HotkeyFilter(this);
     qApp->installEventFilter(m_hotkeyFilter);
     connect(m_hotkeyFilter, &HotkeyFilter::findRequested, this, &MainWindow::onFind);
@@ -109,13 +113,13 @@ void MainWindow::createActions()
 {
     // Родитель this => действия удалятся вместе с окном
     m_newAction = new QAction(tr("&Новая конвертация"), this);
-    m_newAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+N")));
+    m_newAction->setShortcuts(QKeySequence::New);
     // Контекст приложения: сочетание работает при любом фокусе (аналог QShortcut из ЛР7)
     m_newAction->setShortcutContext(Qt::ApplicationShortcut);
     connect(m_newAction, &QAction::triggered, this, &MainWindow::onNew);
 
     m_saveAction = new QAction(tr("&Сохранить"), this);
-    m_saveAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+S")));
+    m_saveAction->setShortcuts(QKeySequence::Save);
     m_saveAction->setShortcutContext(Qt::ApplicationShortcut);
     connect(m_saveAction, &QAction::triggered, this, &MainWindow::onSave);
 
@@ -142,7 +146,12 @@ void MainWindow::createActions()
     connect(m_compareAction, &QAction::triggered, this, &MainWindow::onCompareFormats);
 
     m_quitAction = new QAction(tr("&Выход"), this);
-    connect(m_quitAction, &QAction::triggered, this, &QWidget::close);
+    m_quitAction->setShortcuts(QKeySequence::Quit);
+    connect(m_quitAction, &QAction::triggered, this, [this] {
+        if (isHidden())
+            restoreFromTray();
+        close();
+    });
 
     m_refreshAction = new QAction(tr("&Обновить курсы"), this);
     connect(m_refreshAction, &QAction::triggered,
@@ -172,7 +181,10 @@ void MainWindow::createActions()
     connect(m_generateAction, &QAction::triggered, this, &MainWindow::onGenerateSample);
 
     // Табуляция в тексте показывает подсказку сочетания, не назначая его
-    m_findAction = new QAction(tr("&Найти курс\tCtrl+F"), this);
+    const auto find = QKeySequence::keyBindings(QKeySequence::Find);
+    const QString hint = find.isEmpty() ? QString() :
+        QLatin1Char('\t') + find.first().toString(QKeySequence::NativeText);
+    m_findAction = new QAction(tr("&Найти курс") + hint, this);
     connect(m_findAction, &QAction::triggered, this, &MainWindow::onFind);
 
     m_aboutAction = new QAction(tr("&О программе"), this);
@@ -224,8 +236,112 @@ void MainWindow::createMenus()
     netMenu->addAction(m_connectAction);
     netMenu->addAction(m_sendAllAction);
 
+    QMenu *viewMenu = menuBar()->addMenu(tr("&Вид"));
+    m_hideToTrayAction = viewMenu->addAction(tr("Свернуть в системный лоток"));
+    connect(viewMenu, &QMenu::aboutToShow, this, [this] {
+        m_hideToTrayAction->setEnabled(m_platform->trayAvailable());
+    });
+    connect(m_hideToTrayAction, &QAction::triggered, this, [this] {
+        if (m_platform->showTray(m_trayMenu)) {
+            hide();
+        } else {
+            notify(tr("Системный лоток недоступен"), NotificationWidget::Kind::Warning);
+        }
+    });
+
     QMenu *helpMenu = menuBar()->addMenu(tr("&Справка"));
+    helpMenu->addAction(tr("Сведения о платформе…"), this, &MainWindow::showPlatformReport);
+    helpMenu->addAction(tr("Проверить системное уведомление"), this, [this] {
+        m_platform->showTray(m_trayMenu);
+        const QString message = tr("Проверочное уведомление конвертера валют");
+        m_platform->notify(windowTitle(), message);
+        notify(message);
+    });
+    QAction *shortcuts = helpMenu->addAction(tr("Сочетания клавиш"), this,
+                                             &MainWindow::showShortcuts);
+    shortcuts->setShortcuts(QKeySequence::HelpContents);
     helpMenu->addAction(m_aboutAction);
+}
+
+void MainWindow::setupPlatform()
+{
+    QIcon icon = QIcon::fromTheme(QStringLiteral("accessories-calculator"));
+    if (icon.isNull())
+        icon = style()->standardIcon(QStyle::SP_ComputerIcon);
+    if (windowIcon().isNull())
+        setWindowIcon(icon);
+    else
+        icon = windowIcon();
+
+    m_platform = new PlatformServices(icon, this);
+    m_trayMenu = new QMenu(this);
+    m_trayMenu->addAction(tr("Показать окно"), this, &MainWindow::restoreFromTray);
+    m_trayMenu->addAction(m_quitAction);
+    m_platform->showTray(m_trayMenu);
+    m_hideToTrayAction->setEnabled(m_platform->trayAvailable());
+
+    connect(m_platform->trayIcon(), &QSystemTrayIcon::activated, this,
+            [this](QSystemTrayIcon::ActivationReason reason) {
+                if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
+                    restoreFromTray();
+            });
+
+    // Если оболочка перезапустилась или убрала лоток, не оставляем окно недоступным.
+    auto *trayWatch = new QTimer(this);
+    connect(trayWatch, &QTimer::timeout, this, [this] {
+        if (isHidden() && !m_platform->trayAvailable())
+            restoreFromTray();
+    });
+    trayWatch->start(2000);
+}
+
+void MainWindow::restoreFromTray()
+{
+    if (isMinimized())
+        showNormal();
+    else
+        show();
+    raise();
+    activateWindow();
+}
+
+void MainWindow::showPlatformReport()
+{
+    const QString report = m_platform->report(dataFilePath());
+    QMessageBox dialog(QMessageBox::Information, tr("Сведения о платформе"), report,
+                       QMessageBox::Close, this);
+    dialog.setTextFormat(Qt::PlainText);
+    auto *saveButton = dialog.addButton(tr("Сохранить отчёт…"), QMessageBox::ActionRole);
+    dialog.exec();
+    if (dialog.clickedButton() != saveButton)
+        return;
+
+    const QString path = chooseExportPath(tr("Сохранить сведения о платформе"),
+                                          tr("Сведения о платформе.txt"),
+                                          tr("Текстовые файлы (*.txt)"), QStringLiteral("txt"));
+    if (path.isEmpty())
+        return;
+    QString error;
+    if (!PlatformServices::saveReport(path, report, &error))
+        warn(error);
+    else
+        notify(tr("Сведения о платформе сохранены"));
+}
+
+void MainWindow::showShortcuts()
+{
+    const auto find = QKeySequence::keyBindings(QKeySequence::Find);
+    QStringList shortcuts;
+    for (QAction *action : {m_newAction, m_saveAction, m_journalAction, m_deleteAction, m_quitAction}) {
+        if (!action->shortcut().isEmpty()) {
+            QString title = action->text();
+            title.remove(QLatin1Char('&'));
+            shortcuts << tr("%1: %2").arg(title, action->shortcut().toString(QKeySequence::NativeText));
+        }
+    }
+    if (!find.isEmpty())
+        shortcuts << tr("Найти курс: %1").arg(find.first().toString(QKeySequence::NativeText));
+    QMessageBox::information(this, tr("Сочетания клавиш"), shortcuts.join(QLatin1Char('\n')));
 }
 
 void MainWindow::createToolBar()
@@ -517,7 +633,9 @@ QWidget *MainWindow::createRatesPanel()
     layout->addWidget(new QLabel(tr("<b>Курсы валют</b>"), panel));
 
     m_searchEdit = new QLineEdit(panel);
-    m_searchEdit->setPlaceholderText(tr("Поиск по коду или названию (Ctrl+F)"));
+    const auto find = QKeySequence::keyBindings(QKeySequence::Find);
+    m_searchEdit->setPlaceholderText(find.isEmpty() ? tr("Поиск по коду или названию") :
+        tr("Поиск по коду или названию (%1)").arg(find.first().toString(QKeySequence::NativeText)));
     m_searchEdit->setClearButtonEnabled(true);
     layout->addWidget(m_searchEdit);
 
@@ -701,9 +819,13 @@ void MainWindow::onApiFinished()
     endBusy();
     updateChart();   // график подхватывает свежую историю из базы
     statusBar()->clearMessage();
-    notify(tr("Курсы ЦБ РФ на %1: новых валют %2, дней истории %3")
-               .arg(m_apiLatest.toString(QStringLiteral("dd.MM.yyyy")))
-               .arg(m_apiNewCurrencies).arg(m_apiDays));
+    const QString message = tr("Курсы ЦБ РФ на %1: новых валют %2, дней истории %3")
+                                .arg(m_apiLatest.toString(QStringLiteral("dd.MM.yyyy")))
+                                .arg(m_apiNewCurrencies).arg(m_apiDays);
+    if (isVisible())
+        notify(message);
+    else
+        m_platform->notify(windowTitle(), message);
 }
 
 void MainWindow::onApiFailed(const QString &message)
@@ -1131,7 +1253,7 @@ void MainWindow::onImportCsv()
     }
     const QString startDir = (!m_lastSampleFile.isEmpty() && QFileInfo::exists(m_lastSampleFile))
             ? m_lastSampleFile
-            : QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+            : PlatformServices::documentsDirectory();
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Импорт курсов из CSV"), startDir,
         tr("CSV (*.csv);;Все файлы (*)"));
@@ -1186,7 +1308,7 @@ void MainWindow::warn(const QString &message)
 QString MainWindow::chooseExportPath(const QString &title, const QString &fileName,
                                      const QString &filter, const QString &suffix)
 {
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString dir = PlatformServices::documentsDirectory();
     QString path = QFileDialog::getSaveFileName(this, title, QDir(dir).filePath(fileName), filter);
     if (!path.isEmpty() && QFileInfo(path).suffix().isEmpty())
         path += QLatin1Char('.') + suffix;   // не все платформы сами добавляют расширение
@@ -1196,7 +1318,7 @@ QString MainWindow::chooseExportPath(const QString &title, const QString &fileNa
 QString MainWindow::chooseImportPath(const QString &title, const QString &filter)
 {
     return QFileDialog::getOpenFileName(
-        this, title, QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation), filter);
+        this, title, PlatformServices::documentsDirectory(), filter);
 }
 
 void MainWindow::mergeImported(const QList<Rate> &rates, const QString &sourceName)
@@ -1341,6 +1463,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     Settings::setSplitterState(m_splitter->saveState());
     // Поток останавливаем только когда выход решён окончательно
     m_importManager->shutdown();   // cancel -> quit -> wait: поток завершается корректно
+    m_platform->trayIcon()->hide();
     event->accept();
 }
 
