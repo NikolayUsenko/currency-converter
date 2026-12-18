@@ -18,7 +18,8 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 [Установка и упаковка для Windows и Linux](docs/deployment.md) ·
-[Руководство пользователя](docs/user-guide.md)
+[Руководство пользователя](docs/user-guide.md) ·
+[Руководство разработчика](docs/developer-guide.md)
 
 ## Возможности (v0.5.0)
 
